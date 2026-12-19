@@ -1246,7 +1246,7 @@ ${item.verificationSummary ? `- Verificação Web de Itens em Disputa: ${item.ve
 
   let bookContext = '';
   if (chapterTexts && Object.keys(chapterTexts).length > 0) {
-    bookContext = '\n\nTEXTO COMPLETO DOS CAPÍTULOS DE REFERÊNCIA DO LIVRO (FONTE PRIMÁRIA OBRIGATÓRIA PARA AVALIAÇÃO):\n' +
+    bookContext = '\n\nTEXTO DOS CAPÍTULOS DA 20ª EDIÇÃO (FONTE DIDÁTICA PARA EMBASAR A AULA — NÃO REAVALIE NEM ALTERE AS NOTAS E VEREDITOS DO AVALIADOR SÊNIOR):\n' +
       Object.entries(chapterTexts)
         .map(([id, text]) => `--- TEXTO DO CAPÍTULO ${id} ---\n${fixMojibake(text || '')}`)
         .join('\n\n');
