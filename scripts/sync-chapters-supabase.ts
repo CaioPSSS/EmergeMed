@@ -235,35 +235,38 @@ export async function verifyDatabaseIntegrity(
   const emptyContents: number[] = [];
   const invalidTimestamps: number[] = [];
 
-  for (let i = 1; i <= 150; i++) {
-    const local = cacheData[String(i)] || cacheData[i];
-    const remote = foundMap.get(i);
+  const expectedIds = Object.keys(cacheData).map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  const expectedSet = new Set(expectedIds);
+
+  for (const id of expectedIds) {
+    const local = cacheData[String(id)] || cacheData[id];
+    const remote = foundMap.get(id);
 
     if (!remote) {
-      missingIds.push(i);
+      missingIds.push(id);
       continue;
     }
 
     if (!remote.content_len || remote.content_len === 0) {
-      emptyContents.push(i);
+      emptyContents.push(id);
     }
 
     if (local && local.word_count !== remote.word_count) {
       discrepantWordCounts.push({
-        id: i,
+        id,
         expected: local.word_count,
         found: remote.word_count,
       });
     }
 
     if (!remote.updated_at || isNaN(Date.parse(remote.updated_at))) {
-      invalidTimestamps.push(i);
+      invalidTimestamps.push(id);
     }
   }
 
-  // Check for any unexpected IDs outside 1..150
+  // Check for any unexpected IDs not present in the local cache (allowing custom chapters >= 1000)
   for (const id of foundMap.keys()) {
-    if (id < 1 || id > 150) {
+    if (!expectedSet.has(id)) {
       extraneousIds.push(id);
     }
   }
@@ -280,9 +283,9 @@ export async function verifyDatabaseIntegrity(
     invalidTimestamps.length === 0;
 
   console.log(`📊 RESULTADOS DA AUDITORIA NO BANCO:`);
-  console.log(`  - Total de Capítulos no Banco: ${foundMap.size} (150 do livro${customChapterIds.length > 0 ? ` + ${customChapterIds.length} personalizados [${customChapterIds.join(', ')}]` : ''})`);
-  console.log(`  - Capítulos do Livro Presentes: 150/150 ✅`);
-  console.log(`  - Capítulos Faltantes (1..150): ${missingIds.length === 0 ? '0 (Nenhum ✅)' : `${missingIds.length} faltantes: [${missingIds.slice(0, 10).join(', ')}...]`}`);
+  console.log(`  - Total de Capítulos no Banco: ${foundMap.size} (${expectedIds.length} do livro${customChapterIds.length > 0 ? ` + ${customChapterIds.length} personalizados [${customChapterIds.join(', ')}]` : ''})`);
+  console.log(`  - Capítulos do Livro Presentes: ${expectedIds.length - missingIds.length}/${expectedIds.length} ${missingIds.length === 0 ? '✅' : '❌'}`);
+  console.log(`  - Capítulos Faltantes:         ${missingIds.length === 0 ? '0 (Nenhum ✅)' : `${missingIds.length} faltantes: [${missingIds.slice(0, 10).join(', ')}...]`}`);
   console.log(`  - Capítulos Estranhos (<1000): ${bookExtraneousIds.length === 0 ? '0 (Nenhum ✅)' : bookExtraneousIds.join(', ')}`);
   console.log(`  - Conteúdo Vazio detectado:    ${emptyContents.length === 0 ? '0 (Nenhum ✅)' : emptyContents.join(', ')}`);
   console.log(`  - Divergência de Word Count:   ${discrepantWordCounts.length === 0 ? '0 (Nenhuma ✅)' : `${discrepantWordCounts.length} divergências`}`);
@@ -315,7 +318,7 @@ export async function runSync(options: {
   verifyOnly?: boolean;
 } = {}): Promise<{ success: boolean; uploadedCount: number; verified: boolean }> {
   console.log('\n==================================================');
-  console.log('🚀 EmergeMed 19ª Edição — Sincronização Supabase (150 Capítulos)');
+  console.log('🚀 EmergeMed 20ª Edição — Sincronização Supabase');
   console.log('==================================================\n');
 
   const batchSize = options.batchSize || DEFAULT_BATCH_SIZE;
@@ -381,8 +384,8 @@ export async function runSync(options: {
   console.log(`📁 Cache Local Carregado: ${cachePath}`);
   console.log(`📚 Total de Capítulos no Cache: ${chapterKeys.length}`);
 
-  if (chapterKeys.length !== 150) {
-    console.warn(`⚠️ Alerta: Esperava-se 150 capítulos, mas foram encontrados ${chapterKeys.length} no cache!`);
+  if (chapterKeys.length < 100) {
+    console.warn(`⚠️ Alerta: Número inesperado de capítulos no cache: ${chapterKeys.length}`);
   }
 
   if (options.verifyOnly) {
@@ -474,7 +477,7 @@ export async function runSync(options: {
   const isFullSuccess = successCount === records.length && verification.verified;
 
   if (isFullSuccess) {
-    console.log('\n🎉 SUCESSO TOTAL! Todos os 150 capítulos foram sincronizados e validados no Supabase!\n');
+    console.log(`\n🎉 SUCESSO TOTAL! Todos os ${records.length} capítulos da 20ª edição foram sincronizados e validados no Supabase!\n`);
   } else if (rlsBlocked) {
     console.warn('\n⚠️ Sincronização interrompida por RLS. Adicione SUPABASE_SERVICE_ROLE_KEY no .env.local e reexecute.\n');
   }

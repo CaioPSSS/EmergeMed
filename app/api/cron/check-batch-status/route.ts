@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { processPlantaoBatchCheck } from '@/lib/plantao/batch-processor';
+
+function safeCompareSecret(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 function validateCronAuth(request: Request): boolean {
   const cronSecret = process.env.CRON_SECRET;
@@ -12,15 +20,15 @@ function validateCronAuth(request: Request): boolean {
   const authHeader = request.headers.get('authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
-    if (token === cronSecret) return true;
+    if (safeCompareSecret(token, cronSecret)) return true;
   }
 
   const xCronSecret = request.headers.get('x-cron-secret');
-  if (xCronSecret && xCronSecret === cronSecret) return true;
+  if (xCronSecret && safeCompareSecret(xCronSecret, cronSecret)) return true;
 
   const url = new URL(request.url);
   const queryKey = url.searchParams.get('key');
-  if (queryKey && queryKey === cronSecret) return true;
+  if (queryKey && safeCompareSecret(queryKey, cronSecret)) return true;
 
   return false;
 }

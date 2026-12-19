@@ -41,8 +41,8 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    const prescriptionModel = settings?.prescription_model || 'openai/gpt-6-luna';
-    const fallbackModel = settings?.fallback_model || 'deepseek/deepseek-v4.1-flash';
+    const prescriptionModel = settings?.prescription_model || 'openai/gpt-6.2-sol';
+    const fallbackModel = settings?.fallback_model || 'openai/gpt-6.1-terra';
 
     // Optional chapter text
     let chapterText: string | undefined = undefined;

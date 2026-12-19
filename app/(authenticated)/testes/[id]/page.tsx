@@ -765,9 +765,12 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
   const triggerAdverseEvolutionIfNeeded = async (bed: any, customEvals?: Record<number, any>) => {
     if (!bed || bed.bonusQuestionId) return; // Already has bonus question
     if (adverseCheckedBeds.has(bed.bedNumber)) return; // Already checked for adverse evolution
+    const evals = customEvals || cachedEvaluations || testRecord?.results || {};
+    const bedPrescIds = questions.filter((q) => (bed.questionIds || []).includes(q.id) && q.type !== 'multiple_choice').map((q) => q.id);
+    if (bedPrescIds.length === 0 || !bedPrescIds.some((id) => Boolean(evals[id]))) return;
     setAdverseCheckedBeds((prev) => new Set([...prev, bed.bedNumber]));
 
-    const evals = customEvals || {};
+
 
     const bedQuestions = questions.filter(
       (q) => (bed.questionIds || []).includes(q.id)
@@ -1234,6 +1237,9 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
               });
             } catch (fsrsErr) {
               console.warn('Erro ao atualizar FSRS no plantão:', fsrsErr);
+            }
+            fetch('/api/recommendations/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recommendedChapterId: bed.chapterId, selectedChapterId: bed.chapterId, surface: 'plantao', mode: 'remediation', prioritySnapshot: { score: bedAvgScore }, action: 'completed' }) }).catch(() => {});
+            {
             }
           }
         }

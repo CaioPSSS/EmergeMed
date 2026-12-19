@@ -15,8 +15,8 @@ export async function GET(
 
     const { id } = await params;
     const chapterId = parseInt(id, 10);
-    if (isNaN(chapterId)) {
-      return NextResponse.json({ error: 'ID inválido' }, { status: 400 });
+    if (isNaN(chapterId) || chapterId < 1001) {
+      return NextResponse.json({ error: 'ID inválido ou capítulo protegido' }, { status: 400 });
     }
 
     const { data: chapter, error } = await supabase
@@ -50,8 +50,8 @@ export async function PUT(
 
     const { id } = await params;
     const chapterId = parseInt(id, 10);
-    if (isNaN(chapterId)) {
-      return NextResponse.json({ error: 'ID inválido' }, { status: 400 });
+    if (isNaN(chapterId) || chapterId < 1001) {
+      return NextResponse.json({ error: 'ID inválido ou capítulo protegido' }, { status: 400 });
     }
 
     const body = await request.json() as {
@@ -151,19 +151,24 @@ export async function DELETE(
 
     const { id } = await params;
     const chapterId = parseInt(id, 10);
-    if (isNaN(chapterId)) {
-      return NextResponse.json({ error: 'ID inválido' }, { status: 400 });
+    if (isNaN(chapterId) || chapterId < 1001) {
+      return NextResponse.json({ error: 'ID inválido ou capítulo protegido' }, { status: 400 });
     }
 
-    // Delete from custom_chapters
-    const { error: delErr } = await supabase
+    // Delete from custom_chapters and verify ownership before touching shared tables
+    const { data: deletedRows, error: delErr } = await supabase
       .from('custom_chapters')
       .delete()
       .eq('id', chapterId)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .select('id');
 
     if (delErr) {
       throw delErr;
+    }
+
+    if (!deletedRows || deletedRows.length === 0) {
+      return NextResponse.json({ error: 'Capítulo personalizado não encontrado ou acesso negado' }, { status: 404 });
     }
 
     // Clean up progress, review stats, read logs, and weights

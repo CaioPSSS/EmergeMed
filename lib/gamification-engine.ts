@@ -34,7 +34,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { key: 'first_read', title: 'Primeiro Capítulo', desc: 'Leu o 1° capítulo do livro', icon: '📖', category: 'reading' },
   { key: 'ten_chapters', title: 'Estudioso', desc: 'Leu 10 capítulos', icon: '📚', category: 'reading' },
   { key: 'fifty_chapters', title: 'Meio Caminho', desc: 'Leu 50 capítulos', icon: '🏔️', category: 'reading' },
-  { key: 'all_chapters', title: 'Enciclopédia Viva', desc: 'Leu todos os 150 capítulos', icon: '🏅', category: 'reading' },
+  { key: 'all_chapters', title: 'Enciclopédia Viva', desc: `Leu todos os ${CHAPTERS_DATA.length} capítulos`, icon: '🏅', category: 'reading' },
   
   { key: 'first_plantao', title: 'Primeiro Plantão', desc: 'Completou o 1° plantão simulado', icon: '🌙', category: 'plantao' },
   { key: 'ten_plantoes', title: 'Plantonista', desc: '10 plantões completados', icon: '🏥', category: 'plantao' },
@@ -255,6 +255,19 @@ export async function getGamificationSnapshot(supabase: SupabaseClient, userId: 
   };
 }
 
+function getBrazilDateString(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().split('T')[0];
+  }
+}
+
 export async function recordActivityAndAwardXP(
   supabase: SupabaseClient,
   userId: string,
@@ -284,7 +297,8 @@ export async function recordActivityAndAwardXP(
       break;
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const todayStr = getBrazilDateString(now);
 
   // Record daily activity
   const { data: daily } = await supabase
@@ -330,9 +344,8 @@ export async function recordActivityAndAwardXP(
   let lastDate = stats?.last_activity_date || null;
 
   if (lastDate !== todayStr) {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const yesterdayStr = getBrazilDateString(yesterday);
 
     if (lastDate === yesterdayStr) {
       currentStreak += 1;

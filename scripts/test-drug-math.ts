@@ -83,6 +83,27 @@ if (!ins3 || Math.abs(ins3.dosePerKgPerTimeUnit! - 0.1) > 0.01) {
   console.log('✅ PASSED Test 3: Insulina Regular = 0.1 UI/kg/h (DENTRO DA FAIXA CAD)');
 }
 
+// Check Test 5: Aspirated mL syntax ("diluir 8 ml em 242 ml" for Norepinephrine 8mg/4ml -> 2 ampolas = 32 mcg/mL base)
+const test5 = `Hemitartarato de norepinefrina 8mg/4ml, diluir 8 ml em 242 ml de SF 0,9%, correr em BIC a 15 ml/h`;
+const calcs5 = parsePrescriptionDrugs(test5, 80);
+const nora5 = calcs5.find(c => c.drugName === 'norepinefrina');
+if (!nora5 || nora5.numberOfAmpoles !== 2 || Math.abs(nora5.finalConcentration_mcgPerMl - 32) > 0.1 || nora5.totalVolumeMl !== 250) {
+  console.error('❌ FAILED Test 5 Aspirated mL Nora calculation! Expected 2 amp, 250 mL, conc=32. Got:', nora5);
+  allPassed = false;
+} else {
+  console.log('✅ PASSED Test 5: Noradrenalina (diluir 8 ml em 242 ml) = 2 ampolas, 250 mL, conc=32 mcg/mL base');
+}
+
+// Check Test 6: Word boundary check ("Ausculta sonora bilateral" must NOT match 'nora')
+const test6 = `Ausculta pulmonar sonora bilateral, manter monitorização contínua em BIC`;
+const calcs6 = parsePrescriptionDrugs(test6, 70);
+if (calcs6.length > 0) {
+  console.error('❌ FAILED Test 6 Word Boundary! False positive match:', calcs6);
+  allPassed = false;
+} else {
+  console.log('✅ PASSED Test 6: Word boundary prevents false-positive match on "sonora"');
+}
+
 console.log('\n═══════════════════════════════════════════════════════════');
 if (allPassed) {
   console.log('🎉 ALL CLINICAL MATH TESTS PASSED PERFECTLY!');

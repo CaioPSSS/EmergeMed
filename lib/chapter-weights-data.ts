@@ -68,9 +68,9 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 11,
-    "frequencyScore": 2,
-    "importanceScore": 6,
-    "category": "Abordagem Inicial do Paciente Grave"
+    "frequencyScore": 5,
+    "importanceScore": 7,
+    "category": "Abordagem inicial do paciente grave"
   },
   {
     "chapterId": 12,
@@ -92,50 +92,50 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 15,
+    "frequencyScore": 5,
+    "importanceScore": 7,
+    "category": "Procedimentos"
+  },
+  {
+    "chapterId": 16,
     "frequencyScore": 6,
     "importanceScore": 7,
     "category": "Abordagem Inicial do Paciente Grave"
   },
   {
-    "chapterId": 16,
+    "chapterId": 17,
     "frequencyScore": 7,
     "importanceScore": 8,
     "category": "Abordagem Inicial do Paciente Grave"
   },
   {
-    "chapterId": 17,
+    "chapterId": 18,
     "frequencyScore": 9,
     "importanceScore": 7,
     "category": "Sinais e Sintomas"
   },
   {
-    "chapterId": 18,
+    "chapterId": 19,
     "frequencyScore": 2,
     "importanceScore": 8,
     "category": "Sinais e Sintomas"
   },
   {
-    "chapterId": 19,
+    "chapterId": 20,
     "frequencyScore": 9,
     "importanceScore": 9,
     "category": "Sinais e Sintomas"
   },
   {
-    "chapterId": 20,
+    "chapterId": 21,
     "frequencyScore": 10,
     "importanceScore": 9,
     "category": "Sinais e Sintomas"
   },
   {
-    "chapterId": 21,
+    "chapterId": 22,
     "frequencyScore": 7,
     "importanceScore": 8,
-    "category": "Sinais e Sintomas"
-  },
-  {
-    "chapterId": 22,
-    "frequencyScore": 10,
-    "importanceScore": 6,
     "category": "Sinais e Sintomas"
   },
   {
@@ -230,99 +230,99 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 38,
-    "frequencyScore": 3,
-    "importanceScore": 9,
+    "frequencyScore": 5,
+    "importanceScore": 7,
     "category": "Cardiovascular"
   },
   {
     "chapterId": 39,
-    "frequencyScore": 2,
+    "frequencyScore": 3,
     "importanceScore": 9,
     "category": "Cardiovascular"
   },
   {
     "chapterId": 40,
-    "frequencyScore": 5,
-    "importanceScore": 7,
-    "category": "Cardiovascular"
+    "frequencyScore": 8,
+    "importanceScore": 8,
+    "category": "Respiratória"
   },
   {
     "chapterId": 41,
-    "frequencyScore": 3,
-    "importanceScore": 9,
-    "category": "Cardiovascular"
+    "frequencyScore": 8,
+    "importanceScore": 8,
+    "category": "Respiratória"
   },
   {
     "chapterId": 42,
-    "frequencyScore": 8,
-    "importanceScore": 8,
-    "category": "Respiratória"
-  },
-  {
-    "chapterId": 43,
-    "frequencyScore": 8,
-    "importanceScore": 8,
-    "category": "Respiratória"
-  },
-  {
-    "chapterId": 44,
     "frequencyScore": 9,
     "importanceScore": 8,
     "category": "Respiratória"
   },
   {
-    "chapterId": 45,
+    "chapterId": 43,
     "frequencyScore": 5,
     "importanceScore": 7,
     "category": "Respiratória"
   },
   {
-    "chapterId": 46,
+    "chapterId": 44,
     "frequencyScore": 4,
     "importanceScore": 10,
     "category": "Respiratória"
   },
   {
-    "chapterId": 47,
+    "chapterId": 45,
     "frequencyScore": 3,
     "importanceScore": 8,
     "category": "Respiratória"
   },
   {
-    "chapterId": 48,
+    "chapterId": 46,
     "frequencyScore": 10,
     "importanceScore": 4,
     "category": "Infecciosa"
   },
   {
-    "chapterId": 49,
+    "chapterId": 47,
+    "frequencyScore": 8,
+    "importanceScore": 10,
+    "category": "Cardiologia"
+  },
+  {
+    "chapterId": 48,
     "frequencyScore": 4,
     "importanceScore": 8,
     "category": "Infecciosa"
   },
   {
-    "chapterId": 50,
+    "chapterId": 49,
     "frequencyScore": 10,
     "importanceScore": 6,
     "category": "Infecciosa"
   },
   {
-    "chapterId": 51,
+    "chapterId": 50,
     "frequencyScore": 8,
     "importanceScore": 7,
     "category": "Infecciosa"
   },
   {
-    "chapterId": 52,
+    "chapterId": 51,
     "frequencyScore": 3,
     "importanceScore": 9,
     "category": "Infecciosa"
   },
   {
-    "chapterId": 53,
+    "chapterId": 52,
     "frequencyScore": 8,
     "importanceScore": 6,
     "category": "Infecciosa"
+  },
+  {
+    "chapterId": 53,
+    "frequencyScore": 8,
+    "importanceScore": 8,
+    "category": "Infectologia"
   },
   {
     "chapterId": 54,
@@ -392,7 +392,7 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 65,
-    "frequencyScore": 5,
+    "frequencyScore": 6,
     "importanceScore": 9,
     "category": "Trauma"
   },
@@ -404,19 +404,19 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 67,
-    "frequencyScore": 6,
-    "importanceScore": 9,
-    "category": "Trauma"
-  },
-  {
-    "chapterId": 68,
     "frequencyScore": 5,
     "importanceScore": 10,
     "category": "Trauma"
   },
   {
-    "chapterId": 69,
+    "chapterId": 68,
     "frequencyScore": 5,
+    "importanceScore": 8,
+    "category": "Trauma"
+  },
+  {
+    "chapterId": 69,
+    "frequencyScore": 4,
     "importanceScore": 8,
     "category": "Trauma"
   },
@@ -424,18 +424,18 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
     "chapterId": 70,
     "frequencyScore": 4,
     "importanceScore": 8,
-    "category": "Trauma"
+    "category": "Gastroenterologia & Hepatologia"
   },
   {
     "chapterId": 71,
-    "frequencyScore": 4,
+    "frequencyScore": 3,
     "importanceScore": 8,
     "category": "Gastroenterologia & Hepatologia"
   },
   {
     "chapterId": 72,
-    "frequencyScore": 3,
-    "importanceScore": 8,
+    "frequencyScore": 2,
+    "importanceScore": 9,
     "category": "Gastroenterologia & Hepatologia"
   },
   {
@@ -446,123 +446,123 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 74,
-    "frequencyScore": 2,
+    "frequencyScore": 7,
     "importanceScore": 9,
     "category": "Gastroenterologia & Hepatologia"
   },
   {
     "chapterId": 75,
-    "frequencyScore": 7,
-    "importanceScore": 9,
-    "category": "Gastroenterologia & Hepatologia"
-  },
-  {
-    "chapterId": 76,
     "frequencyScore": 5,
     "importanceScore": 7,
     "category": "Gastroenterologia & Hepatologia"
   },
   {
-    "chapterId": 77,
+    "chapterId": 76,
     "frequencyScore": 6,
     "importanceScore": 8,
     "category": "Gastroenterologia & Hepatologia"
   },
   {
-    "chapterId": 78,
-    "frequencyScore": 7,
-    "importanceScore": 7,
-    "category": "Gastroenterologia & Hepatologia"
-  },
-  {
-    "chapterId": 79,
-    "frequencyScore": 8,
-    "importanceScore": 9,
-    "category": "Gastroenterologia & Hepatologia"
-  },
-  {
-    "chapterId": 80,
+    "chapterId": 77,
     "frequencyScore": 7,
     "importanceScore": 8,
     "category": "Nefrologia & Urologia"
   },
   {
-    "chapterId": 81,
+    "chapterId": 78,
+    "frequencyScore": 6,
+    "importanceScore": 7,
+    "category": "Nefrologia & Urologia"
+  },
+  {
+    "chapterId": 79,
     "frequencyScore": 4,
+    "importanceScore": 7,
+    "category": "Nefrologia & Urologia"
+  },
+  {
+    "chapterId": 80,
+    "frequencyScore": 6,
+    "importanceScore": 7,
+    "category": "Nefrologia & Urologia"
+  },
+  {
+    "chapterId": 81,
+    "frequencyScore": 7,
     "importanceScore": 9,
     "category": "Nefrologia & Urologia"
   },
   {
     "chapterId": 82,
-    "frequencyScore": 7,
-    "importanceScore": 8,
+    "frequencyScore": 3,
+    "importanceScore": 6,
     "category": "Nefrologia & Urologia"
   },
   {
     "chapterId": 83,
-    "frequencyScore": 6,
+    "frequencyScore": 3,
     "importanceScore": 7,
     "category": "Nefrologia & Urologia"
   },
   {
     "chapterId": 84,
-    "frequencyScore": 4,
-    "importanceScore": 7,
-    "category": "Nefrologia & Urologia"
-  },
-  {
-    "chapterId": 85,
-    "frequencyScore": 6,
-    "importanceScore": 7,
-    "category": "Nefrologia & Urologia"
-  },
-  {
-    "chapterId": 86,
-    "frequencyScore": 7,
-    "importanceScore": 9,
-    "category": "Nefrologia & Urologia"
-  },
-  {
-    "chapterId": 87,
-    "frequencyScore": 3,
-    "importanceScore": 6,
-    "category": "Nefrologia & Urologia"
-  },
-  {
-    "chapterId": 88,
-    "frequencyScore": 3,
-    "importanceScore": 7,
-    "category": "Nefrologia & Urologia"
-  },
-  {
-    "chapterId": 89,
     "frequencyScore": 9,
     "importanceScore": 6,
     "category": "Nefrologia & Urologia"
   },
   {
-    "chapterId": 90,
+    "chapterId": 85,
     "frequencyScore": 8,
     "importanceScore": 9,
     "category": "Metabólica"
   },
   {
-    "chapterId": 91,
+    "chapterId": 86,
     "frequencyScore": 9,
     "importanceScore": 8,
     "category": "Metabólica"
   },
   {
-    "chapterId": 92,
+    "chapterId": 87,
     "frequencyScore": 1,
     "importanceScore": 9,
     "category": "Metabólica"
   },
   {
-    "chapterId": 93,
+    "chapterId": 88,
     "frequencyScore": 2,
     "importanceScore": 9,
     "category": "Metabólica"
+  },
+  {
+    "chapterId": 89,
+    "frequencyScore": 4,
+    "importanceScore": 8,
+    "category": "Hematologia & Oncologia"
+  },
+  {
+    "chapterId": 90,
+    "frequencyScore": 4,
+    "importanceScore": 8,
+    "category": "Hematologia & Oncologia"
+  },
+  {
+    "chapterId": 91,
+    "frequencyScore": 3,
+    "importanceScore": 9,
+    "category": "Hematologia & Oncologia"
+  },
+  {
+    "chapterId": 92,
+    "frequencyScore": 6,
+    "importanceScore": 8,
+    "category": "Hematologia & Oncologia"
+  },
+  {
+    "chapterId": 93,
+    "frequencyScore": 4,
+    "importanceScore": 7,
+    "category": "Hematologia & Oncologia"
   },
   {
     "chapterId": 94,
@@ -572,45 +572,45 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   },
   {
     "chapterId": 95,
-    "frequencyScore": 4,
+    "frequencyScore": 3,
     "importanceScore": 8,
-    "category": "Hematologia & Oncologia"
+    "category": "Hematologia"
   },
   {
     "chapterId": 96,
-    "frequencyScore": 3,
-    "importanceScore": 9,
-    "category": "Hematologia & Oncologia"
+    "frequencyScore": 5,
+    "importanceScore": 7,
+    "category": "Reumatologia"
   },
   {
     "chapterId": 97,
     "frequencyScore": 6,
     "importanceScore": 8,
-    "category": "Hematologia & Oncologia"
+    "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 98,
-    "frequencyScore": 4,
+    "frequencyScore": 7,
     "importanceScore": 7,
-    "category": "Hematologia & Oncologia"
+    "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 99,
-    "frequencyScore": 4,
-    "importanceScore": 9,
-    "category": "Hematologia & Oncologia"
+    "frequencyScore": 6,
+    "importanceScore": 8,
+    "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 100,
-    "frequencyScore": 4,
+    "frequencyScore": 3,
     "importanceScore": 8,
-    "category": "Hematologia & Oncologia"
+    "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 101,
-    "frequencyScore": 5,
-    "importanceScore": 7,
-    "category": "Reumatologia"
+    "frequencyScore": 2,
+    "importanceScore": 9,
+    "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 102,
@@ -621,290 +621,74 @@ export const DEFAULT_CHAPTER_WEIGHTS: ChapterWeight[] = [
   {
     "chapterId": 103,
     "frequencyScore": 7,
-    "importanceScore": 7,
+    "importanceScore": 8,
     "category": "Causas Externas & Toxicologia"
   },
   {
     "chapterId": 104,
-    "frequencyScore": 6,
-    "importanceScore": 8,
-    "category": "Causas Externas & Toxicologia"
-  },
-  {
-    "chapterId": 105,
     "frequencyScore": 3,
     "importanceScore": 8,
-    "category": "Causas Externas & Toxicologia"
+    "category": "Dermatologia"
   },
   {
     "chapterId": 106,
-    "frequencyScore": 2,
-    "importanceScore": 9,
-    "category": "Causas Externas & Toxicologia"
+    "frequencyScore": 7,
+    "importanceScore": 5,
+    "category": "Oftalmo & Otorrino"
   },
   {
     "chapterId": 107,
-    "frequencyScore": 6,
-    "importanceScore": 8,
-    "category": "Causas Externas & Toxicologia"
-  },
-  {
-    "chapterId": 108,
-    "frequencyScore": 7,
-    "importanceScore": 8,
-    "category": "Causas Externas & Toxicologia"
-  },
-  {
-    "chapterId": 109,
-    "frequencyScore": 6,
-    "importanceScore": 4,
-    "category": "Dermatologia"
-  },
-  {
-    "chapterId": 110,
-    "frequencyScore": 3,
-    "importanceScore": 8,
-    "category": "Dermatologia"
-  },
-  {
-    "chapterId": 111,
-    "frequencyScore": 6,
-    "importanceScore": 5,
-    "category": "Oftalmo & Otorrino"
-  },
-  {
-    "chapterId": 112,
-    "frequencyScore": 7,
-    "importanceScore": 5,
-    "category": "Oftalmo & Otorrino"
-  },
-  {
-    "chapterId": 113,
-    "frequencyScore": 3,
-    "importanceScore": 6,
-    "category": "Saúde LGBTQIA+"
-  },
-  {
-    "chapterId": 114,
     "frequencyScore": 7,
     "importanceScore": 7,
     "category": "Ginecologia & Obstetrícia"
   },
   {
-    "chapterId": 115,
+    "chapterId": 108,
     "frequencyScore": 6,
     "importanceScore": 9,
     "category": "Ginecologia & Obstetrícia"
   },
   {
-    "chapterId": 116,
+    "chapterId": 109,
     "frequencyScore": 6,
     "importanceScore": 8,
     "category": "Cuidados Paliativos"
   },
   {
-    "chapterId": 117,
+    "chapterId": 110,
     "frequencyScore": 8,
     "importanceScore": 8,
     "category": "POCUS & Procedimentos"
   },
   {
-    "chapterId": 118,
+    "chapterId": 111,
     "frequencyScore": 8,
     "importanceScore": 9,
     "category": "POCUS & Procedimentos"
   },
   {
-    "chapterId": 119,
+    "chapterId": 112,
     "frequencyScore": 7,
     "importanceScore": 9,
     "category": "POCUS & Procedimentos"
   },
   {
-    "chapterId": 120,
+    "chapterId": 113,
     "frequencyScore": 3,
     "importanceScore": 9,
     "category": "POCUS & Procedimentos"
   },
   {
-    "chapterId": 121,
+    "chapterId": 114,
     "frequencyScore": 9,
     "importanceScore": 8,
     "category": "POCUS & Procedimentos"
   },
   {
-    "chapterId": 122,
+    "chapterId": 115,
     "frequencyScore": 5,
     "importanceScore": 9,
     "category": "POCUS & Procedimentos"
-  },
-  {
-    "chapterId": 123,
-    "frequencyScore": 5,
-    "importanceScore": 10,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 124,
-    "frequencyScore": 8,
-    "importanceScore": 7,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 125,
-    "frequencyScore": 9,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 126,
-    "frequencyScore": 4,
-    "importanceScore": 6,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 127,
-    "frequencyScore": 4,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 128,
-    "frequencyScore": 2,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 129,
-    "frequencyScore": 7,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 130,
-    "frequencyScore": 2,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 131,
-    "frequencyScore": 8,
-    "importanceScore": 7,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 132,
-    "frequencyScore": 7,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 133,
-    "frequencyScore": 6,
-    "importanceScore": 6,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 134,
-    "frequencyScore": 4,
-    "importanceScore": 6,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 135,
-    "frequencyScore": 2,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 136,
-    "frequencyScore": 1,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 137,
-    "frequencyScore": 3,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 138,
-    "frequencyScore": 2,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 139,
-    "frequencyScore": 4,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 140,
-    "frequencyScore": 6,
-    "importanceScore": 10,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 141,
-    "frequencyScore": 3,
-    "importanceScore": 10,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 142,
-    "frequencyScore": 3,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 143,
-    "frequencyScore": 7,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 144,
-    "frequencyScore": 6,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 145,
-    "frequencyScore": 2,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 146,
-    "frequencyScore": 3,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 147,
-    "frequencyScore": 2,
-    "importanceScore": 7,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 148,
-    "frequencyScore": 5,
-    "importanceScore": 9,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 149,
-    "frequencyScore": 3,
-    "importanceScore": 8,
-    "category": "Conteúdo Complementar"
-  },
-  {
-    "chapterId": 150,
-    "frequencyScore": 4,
-    "importanceScore": 7,
-    "category": "Conteúdo Complementar"
   }
 ];
 

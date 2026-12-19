@@ -89,8 +89,8 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    const questionModel = settings?.question_model || 'openai/gpt-6-luna';
-    const fallbackModel = settings?.fallback_model || 'deepseek/deepseek-v4.1-flash';
+    const questionModel = settings?.question_model || 'openai/gpt-6.2-sol';
+    const fallbackModel = settings?.fallback_model || 'openai/gpt-6.1-terra';
 
     // 5. Fetch chapter full text contents (if uploaded to DB)
     const { data: contents } = await supabase
@@ -121,6 +121,17 @@ export async function POST(request: Request) {
           }
           bankedCasesByChapter[row.chapter_id].push(row);
         });
+        // Prioritize regenerated 20th-edition GPT-6.2 Sol beds ahead of legacy items of equal times_used
+        Object.values(bankedCasesByChapter).forEach((list) => {
+          list.sort((a, b) => {
+            const ta = a.times_used || 0;
+            const tb = b.times_used || 0;
+            if (ta !== tb) return ta - tb;
+            const ra = a.questions?.[0]?.generatorModel === 'openai/gpt-6.2-sol' && Number(a.questions?.[0]?.bookEdition) === 20 ? 0 : 1;
+            const rb = b.questions?.[0]?.generatorModel === 'openai/gpt-6.2-sol' && Number(b.questions?.[0]?.bookEdition) === 20 ? 0 : 1;
+            return ra - rb;
+          });
+        });
       }
     } catch (err) {
       console.warn('[Plantao Bank] Erro ao consultar bed_case_bank:', err);
@@ -142,6 +153,17 @@ export async function POST(request: Request) {
             bankedMcqsByChapter[row.chapter_id] = [];
           }
           bankedMcqsByChapter[row.chapter_id].push(row);
+        });
+        // Prioritize regenerated 20th-edition GPT-6.2 Sol MCQs ahead of legacy items of equal times_shown
+        Object.values(bankedMcqsByChapter).forEach((list) => {
+          list.sort((a, b) => {
+            const ta = a.times_shown || 0;
+            const tb = b.times_shown || 0;
+            if (ta !== tb) return ta - tb;
+            const ra = a.source === 'gpt-6.2-sol-20ed' ? 0 : 1;
+            const rb = b.source === 'gpt-6.2-sol-20ed' ? 0 : 1;
+            return ra - rb;
+          });
         });
       }
     } catch (err) {

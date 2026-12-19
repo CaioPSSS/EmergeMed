@@ -148,13 +148,16 @@ export function parseJsonFromMarkdown<T = any>(text: string): T {
       return JSON.parse(sliced) as T;
     } catch {
       // If initial bracket slice failed (e.g., preamble or postscript had curly braces),
-      // scan candidate bracket positions for valid JSON.
-      for (let i = 0; i < cleaned.length; i++) {
+      // scan candidate bracket positions for valid JSON with a bounded attempt budget.
+      let attempts = 0;
+      const MAX_PARSE_ATTEMPTS = 25;
+      for (let i = 0; i < cleaned.length && attempts < MAX_PARSE_ATTEMPTS; i++) {
         const char = cleaned[i];
         if (char === '{' || char === '[') {
           const closingChar = char === '{' ? '}' : ']';
           let endIdx = cleaned.lastIndexOf(closingChar);
-          while (endIdx > i) {
+          while (endIdx > i && attempts < MAX_PARSE_ATTEMPTS) {
+            attempts++;
             const candidate = cleaned.slice(i, endIdx + 1);
             try {
               return JSON.parse(candidate) as T;
@@ -285,6 +288,28 @@ export function normalizeQuestionItem(q: any): QuestionItem {
 }
 
 /**
+ * Builds model-appropriate sampling/reasoning parameters for OpenRouter.
+ * - OpenAI GPT-6 models do not advertise `temperature` in supported_parameters;
+ *   they use `reasoning: { effort: 'medium' }` (proven optimal in our clinical A/B benchmark).
+ * - DeepSeek V4.1 models accept both `temperature` and `reasoning`.
+ * - Non-reasoning fast models (e.g. Xiaomi MiMo-V2.6 Flash) use only `temperature`.
+ */
+export function buildModelSamplingConfig(
+  selectedModel: string,
+  defaultTemperature: number,
+  effort: 'low' | 'medium' | 'high' = 'medium'
+): Record<string, any> {
+  const m = (selectedModel || '').toLowerCase();
+  if (m.startsWith('openai/gpt-6')) {
+    return { reasoning: { effort } };
+  }
+  if (m.startsWith('deepseek/deepseek-v4.1')) {
+    return { temperature: defaultTemperature, reasoning: { effort } };
+  }
+  return { temperature: defaultTemperature };
+}
+
+/**
  * Helper function for executing AI calls with exponential backoff retries per model
  * and multi-model fallback cascade across candidate models.
  */
@@ -410,8 +435,9 @@ INSTRUÇÕES FUNDAMENTAIS:
 
 Retorne ESTRITAMENTE uma array JSON com os objetos no formato especificado. Responda APENAS o JSON válido sem marcações markdown de código.`;
 
-  // Scale max_tokens dynamically: ~1200 tokens per question, minimum 6000, maximum 24000
-  const calculatedMaxTokens = Math.min(24000, Math.max(6000, count * 1200));
+  // Scale max_tokens dynamically: ~900 tokens per question, minimum 6000, maximum 12000
+  // (prevents reasoning truncation AND excessive OpenRouter upfront credit reservations)
+  const calculatedMaxTokens = Math.min(12000, Math.max(6000, count * 900));
 
   return {
     systemPrompt: SYSTEM_PROMPT_QUESTION_GENERATOR,
@@ -445,8 +471,8 @@ export function parseQuestionsGenerationResponse(content: string): QuestionItem[
 
 export async function generateQuestionsWithAI({
   apiKey,
-  model = 'openai/gpt-6-luna',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   chaptersInfo,
   chapterTexts,
   count = 5,
@@ -484,7 +510,7 @@ export async function generateQuestionsWithAI({
     const response = await openai.chat.completions.create({
       model: selectedModel,
       messages: built.messages,
-      temperature: built.temperature,
+      ...buildModelSamplingConfig(selectedModel, built.temperature),
       max_tokens: built.max_tokens,
     } as any);
 
@@ -589,7 +615,7 @@ Pesquise cada item em disputa e retorne a avaliação revisada COMPLETA em JSON.
           { role: 'user', content: userPrompt },
         ],
         tools: [WEB_SEARCH_SERVER_TOOL],
-        temperature: 0.2,
+        ...buildModelSamplingConfig(selectedModel, 0.2),
         max_tokens: 8000,
       } as any);
 
@@ -686,8 +712,8 @@ export async function verifyDisputedBedEvaluations({
 
 export async function evaluatePrescriptionWithAI({
   apiKey,
-  model = 'openai/gpt-6-luna',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   vignette,
   userPrescription,
   idealPrescription,
@@ -750,7 +776,7 @@ Retorne ESTRITAMENTE o JSON de avaliação conforme o formato exigido, sem markd
         { role: 'system', content: SYSTEM_PROMPT_PRESCRIPTION_EVALUATOR },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.3,
+      ...buildModelSamplingConfig(selectedModel, 0.3),
       max_tokens: 8000,
     } as any);
 
@@ -844,7 +870,7 @@ Retorne ESTRITAMENTE uma array JSON com os 2 objetos de questão no formato espe
       { role: 'user', content: userPrompt },
     ],
     temperature: 0.4,
-    max_tokens: 5000,
+    max_tokens: 8000,
   };
 }
 
@@ -879,8 +905,8 @@ export function parsePlantaoBedGenerationResponse(
 
 export async function generatePlantaoBedQuestionsWithAI({
   apiKey,
-  model = 'openai/gpt-6-luna',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   bedNumber,
   chapterInfo,
   chapterText,
@@ -911,7 +937,7 @@ export async function generatePlantaoBedQuestionsWithAI({
     const response = await openai.chat.completions.create({
       model: selectedModel,
       messages: built.messages,
-      temperature: built.temperature,
+      ...buildModelSamplingConfig(selectedModel, built.temperature),
       max_tokens: built.max_tokens,
     } as any);
 
@@ -927,8 +953,8 @@ export async function generatePlantaoBedQuestionsWithAI({
 
 export async function evaluateBedSequenceWithAI({
   apiKey,
-  model = 'openai/gpt-6-luna',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   bedNumber,
   patientWeight,
   chapterTitle,
@@ -1032,8 +1058,8 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p) => p.id))}`;
         { role: 'system', content: SYSTEM_PROMPT_BED_SEQUENCE_EVALUATOR },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.3,
-      max_tokens: Math.min(24000, Math.max(8000, prescriptions.length * 4000)),
+      ...buildModelSamplingConfig(selectedModel, 0.3),
+      max_tokens: Math.min(12000, Math.max(6500, prescriptions.length * 3500)),
     } as any);
 
     const finishReason = response.choices[0]?.finish_reason;
@@ -1091,8 +1117,8 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p) => p.id))}`;
 
 export async function generateAdverseEvolutionQuestionWithAI({
   apiKey,
-  model = 'openai/gpt-6-luna',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   bedNumber,
   chapterTitle,
   originalVignette,
@@ -1150,8 +1176,8 @@ Retorne ESTRITAMENTE JSON. Sem markdown extra.`;
         { role: 'system', content: SYSTEM_PROMPT_ADVERSE_EVOLUTION },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.5,
-      max_tokens: 3000,
+      ...buildModelSamplingConfig(selectedModel, 0.5),
+      max_tokens: 6000,
     } as any);
 
     const content = response.choices[0]?.message?.content || '{}';
@@ -1166,8 +1192,8 @@ Retorne ESTRITAMENTE JSON. Sem markdown extra.`;
 
 export async function generateGeneralFeedbackWithAI({
   apiKey,
-  model = 'deepseek/deepseek-v4.1-flash',
-  fallbackModel = 'openai/gpt-6-luna',
+  model = 'deepseek/deepseek-v4.1-flash-1017',
+  fallbackModel = 'deepseek/deepseek-v4.1-flash',
   overallScore,
   totalQuestions,
   evaluationsSummary,
@@ -1187,7 +1213,11 @@ export async function generateGeneralFeedbackWithAI({
     score: number;
     verdict?: string;
     strengths?: string[];
+    improvements?: string[];
+    detailedFeedback?: string;
     idealAnswer?: string;
+    errorTags?: Array<{ competency: string; severity: string; description: string }>;
+    verificationSummary?: string;
   }[];
   chapterTexts?: Record<number, string>;
   mode?: 'simulado' | 'plantao';
@@ -1199,11 +1229,15 @@ export async function generateGeneralFeedbackWithAI({
     .map(
       (item, idx) => `
 --- QUESTÃO ${idx + 1}: ${item.questionTitle} ---
-- Pontuação / Veredito: ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
+- Pontuação / Veredito (Autoritativo — Avaliador Sênior): ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
 - Caso Clínico Completo: ${item.vignette}
 - Resposta do Médico: "${item.userAnswer}"
 ${item.idealAnswer ? `- Gabarito Esperado: "${item.idealAnswer}"` : ''}
 ${item.strengths && item.strengths.length > 0 ? `- Pontos Fortes Notados: ${item.strengths.join('; ')}` : ''}
+${item.improvements && item.improvements.length > 0 ? `- Pontos de Melhoria Decididos: ${item.improvements.join('; ')}` : ''}
+${item.errorTags && item.errorTags.length > 0 ? `- Error Tags: ${item.errorTags.map((t) => `[${t.severity}/${t.competency}] ${t.description}`).join('; ')}` : ''}
+${item.detailedFeedback ? `- Análise Técnica do Avaliador Sênior (GPT-6.2 Sol): ${item.detailedFeedback}` : ''}
+${item.verificationSummary ? `- Verificação Web de Itens em Disputa: ${item.verificationSummary}` : ''}
 `
     )
     .join('\n');
@@ -1249,8 +1283,8 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.4,
-      max_tokens: 3000,
+      ...buildModelSamplingConfig(selectedModel, 0.4),
+      max_tokens: 10000,
     };
 
     if (enableWebSearch) {
@@ -1260,6 +1294,9 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
     const response = await openai.chat.completions.create(payload);
 
     const content = response.choices[0]?.message?.content || '';
+    if (!content.trim()) {
+      throw new Error(`Síntese vazia retornada pelo modelo '${selectedModel}'.`);
+    }
     return fixMojibake(content.trim());
   });
 }
@@ -1270,7 +1307,7 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
 export async function analyzeCustomChapterWithAI({
   apiKey,
   model = 'xiaomi/mimo-v2.6-flash',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  fallbackModel = 'deepseek/deepseek-v4.1-flash-1017',
   rawText,
   suggestedBookTitle,
 }: {
@@ -1303,7 +1340,7 @@ Retorne ESTRITAMENTE o JSON estruturado conforme as instruções do prompt de si
         { role: 'system', content: SYSTEM_PROMPT_CUSTOM_CHAPTER_ANALYZER },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.2,
+      ...buildModelSamplingConfig(selectedModel, 0.2),
       max_tokens: 16000,
     } as any);
 
@@ -1331,7 +1368,7 @@ export async function formatPrescriptionWithAI({
   rawText,
   apiKey,
   model = 'xiaomi/mimo-v2.6-flash',
-  fallbackModel = 'openai/gpt-6-luna',
+  fallbackModel = 'deepseek/deepseek-v4.1-flash-1017',
 }: {
   rawText: string;
   apiKey?: string;
@@ -1365,7 +1402,7 @@ Estruture este texto no formato padrão de prontuário de emergência médica da
           { role: 'system', content: SYSTEM_PROMPT_PRESCRIPTION_FORMATTER },
           { role: 'user', content: userPrompt },
         ],
-        temperature: 0.1,
+        ...buildModelSamplingConfig(selectedModel, 0.1),
         max_tokens: 2500,
       } as any);
 

@@ -262,7 +262,7 @@ export function extractChapterPerformanceEvidence(
         const chapterId = bed.chapterId;
         if (!chapterId) return;
 
-        const qIds = bed.questionIds || [];
+        const qIds = bed.bonusQuestionId && !(bed.questionIds || []).includes(bed.bonusQuestionId) ? [...(bed.questionIds || []), bed.bonusQuestionId] : (bed.questionIds || []);
         let bedTotalScore = 0;
         let qCount = 0;
 
@@ -422,7 +422,7 @@ export function deriveAllTopicMetrics(params: {
 
     // FSRS Stability S and Difficulty D (baseline S0 = 7.0 days)
     let stability = stat?.stability || (stat?.interval_days && stat?.ease_factor ? stat.interval_days * stat.ease_factor : 7.0);
-    stability = Math.min(365.0, Math.max(7.0, stability));
+    const hasFailedShortInterval = (stat?.times_incorrect || 0) > 0 && typeof stat?.stability === 'number' && stat.stability > 0 && stat.stability < 7.0; const minStabilityFloor = hasFailedShortInterval ? 1.0 : 7.0; stability = Math.min(365.0, Math.max(minStabilityFloor, stability));
     const difficulty = Math.min(10.0, Math.max(1.0, stat?.difficulty || 5.0));
 
     // Official FSRS Power-Law Retention Curve: R = 100 * (1 + (19/81) * (days / S))^(-0.5)
@@ -430,7 +430,7 @@ export function deriveAllTopicMetrics(params: {
       ? Math.min(100.0, Math.max(0.0, 100.0 * Math.pow(1.0 + (19.0 / 81.0) * (daysSinceLastEvidence / stability), -0.5)))
       : 0.0;
 
-    const scheduledInterval = stability; // For DESIRED_RETENTION = 0.90
+    const scheduledInterval = hasFailedShortInterval && stat?.interval_days ? Math.max(1, Math.min(stability, stat.interval_days)) : stability; // For DESIRED_RETENTION = 0.90
     const dueRatio = effectiveIsRead ? Math.min(2.0, Math.max(0.0, daysSinceLastEvidence / Math.max(1, scheduledInterval))) : 0.0;
 
     // Topic Readiness = 0.85 * performance + 0.15 * retention (for read/tested topic)

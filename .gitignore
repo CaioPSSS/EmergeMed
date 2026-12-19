@@ -3,7 +3,13 @@
 **/*.pdf
 scripts/*.pdf
 scripts/Medicina de Emergência 18ed.pdf
-scripts/index_cache.json
+scripts/index_cache*.json*
+scripts/chapters_20ed_*.json
+scripts/parser_20ed.py
+scripts/build-ebook-20ed.py
+scripts/build-20ed-ai-chapters.py
+scripts/migrate-20ed-supabase.ts
+.nightly-batch.lock
 scripts/pdf_bookmarks_map.json
 
 # Variáveis de Ambiente & Chaves de API
@@ -24,6 +30,7 @@ node_modules/
 /out/
 /build/
 /dist/
+dist-cjs/
 
 # Logs e Debug
 *.log

@@ -299,12 +299,17 @@ export const OSID_DRUG_TABLE: DrugDefinition[] = [
 // PARSER HELPERS
 // ═══════════════════════════════════════════════════════════
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function findDrugMatch(text: string): DrugDefinition | null {
   const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   for (const drug of OSID_DRUG_TABLE) {
     for (const name of drug.names) {
       const normalizedName = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      if (lower.includes(normalizedName)) {
+      const boundaryRegex = new RegExp(`\\b${escapeRegExp(normalizedName)}\\b`, 'i');
+      if (boundaryRegex.test(lower)) {
         return drug;
       }
     }
@@ -344,8 +349,15 @@ function extractNumber(text: string, patterns: RegExp[]): number | null {
 
 function extractAmpoles(text: string): number | null {
   return extractNumber(text, [
-    /(\d+)\s*(?:amp(?:ola)?s?|ampola)/i,
-    /diluir\s+(\d+)\s*(?:amp|ml)/i,
+    /(\d+(?:[.,]\d+)?)\s*(?:amp(?:ola)?s?|ampola|frasco(?:s)?)\b/i,
+    /diluir\s+(\d+(?:[.,]\d+)?)\s*amp(?:ola)?s?\b/i,
+  ]);
+}
+
+function extractAspiratedVolumeMl(text: string): number | null {
+  return extractNumber(text, [
+    /diluir\s+(\d+(?:[.,]\d+)?)\s*ml\s+(?:em|\+|de|com)\b/i,
+    /(?:aspirar|retirar)\s+(\d+(?:[.,]\d+)?)\s*ml\b/i,
   ]);
 }
 
@@ -476,13 +488,19 @@ export function parsePrescriptionDrugs(
     };
 
     const ampoles = extractAmpoles(line);
-    if (ampoles) {
-      calc.numberOfAmpoles = ampoles;
-    }
-
+    const aspiratedVolMl = extractAspiratedVolumeMl(line);
     const diluteAmount = extractDiluteAmount(line);
     const drugAmount = extractDrugAmount(line);
     const dilutionVol = extractDilutionVolume(line);
+
+    const unitAmpoleVolMl =
+      drugAmount && drugAmount.volume > 0 ? drugAmount.volume : drug.ampoleVolume_ml;
+
+    if (ampoles) {
+      calc.numberOfAmpoles = ampoles;
+    } else if (aspiratedVolMl && unitAmpoleVolMl > 0) {
+      calc.numberOfAmpoles = Math.max(0.25, Math.round((aspiratedVolMl / unitAmpoleVolMl) * 100) / 100);
+    }
 
     let totalDrug_mg: number;
     if (diluteAmount) {
@@ -500,7 +518,10 @@ export function parsePrescriptionDrugs(
     calc.activePrinciplePerAmpole_mg = drug.ampoleTotalDrug_mg * drug.saltToBaseFactor;
 
     if (dilutionVol) {
-      const ampoleVol = drug.ampoleVolume_ml * calc.numberOfAmpoles;
+      const ampoleVol =
+        aspiratedVolMl && !ampoles
+          ? aspiratedVolMl
+          : unitAmpoleVolMl * calc.numberOfAmpoles;
       calc.dilutionVolumeMl = dilutionVol;
       calc.totalVolumeMl = dilutionVol + ampoleVol;
       calc.finalConcentration_mcgPerMl =

@@ -60,6 +60,18 @@ const ALLOWED_FLAGS = ['--submit', '--poll-and-ingest', '--salvage', '--cancel-p
  */
 export const MAX_CANDIDATE_CHAPTERS_PER_LIVE_RUN = 15;
 export const MAX_REQUESTS_PER_LIVE_BATCH = 20;
+export const REGENERATION_SOURCE_TAG = 'gpt-6.2-sol-20ed';
+export const REGENERATION_GENERATOR_MODEL = 'openai/gpt-6.2-sol';
+export const REGENERATION_BOOK_EDITION = 20;
+
+function isRegeneratedBedRow(row: any): boolean {
+  const q0 = Array.isArray(row?.questions) ? row.questions[0] : null;
+  return Boolean(
+    q0 &&
+      q0.generatorModel === REGENERATION_GENERATOR_MODEL &&
+      Number(q0.bookEdition) === REGENERATION_BOOK_EDITION
+  );
+}
 
 export interface PollAndIngestSummary {
   pendingAtStart: number;
@@ -177,28 +189,43 @@ async function getChapterInventoryCounts(
 
   if (!isMock && supabase) {
     try {
-      const { data: bedData } = await supabase
-        .from('bed_case_bank')
-        .select('chapter_id');
-      if (Array.isArray(bedData)) {
+      // Paginated inventory scan (fixes PostgREST 1,000-row cap bug!).
+      // Counts ONLY regenerated 20th-edition GPT-6.2 Sol items toward completion quotas
+      // so legacy 19th-edition items are smoothly replaced one-by-one without downtime.
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        const { data: bedData, error: bedErr } = await supabase
+          .from('bed_case_bank')
+          .select('id, chapter_id, questions')
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (bedErr || !Array.isArray(bedData) || bedData.length === 0) break;
         for (const row of bedData) {
+          if (!isRegeneratedBedRow(row)) continue;
           const cid = Number(row.chapter_id);
           if (counts.has(cid)) {
             counts.get(cid)!.beds += 1;
           }
         }
+        if (bedData.length < pageSize) break;
       }
 
-      const { data: mcqData } = await supabase
-        .from('question_bank')
-        .select('chapter_id');
-      if (Array.isArray(mcqData)) {
+      for (let from = 0; ; from += pageSize) {
+        const { data: mcqData, error: mcqErr } = await supabase
+          .from('question_bank')
+          .select('id, chapter_id, source, question_type')
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (mcqErr || !Array.isArray(mcqData) || mcqData.length === 0) break;
         for (const row of mcqData) {
+          if (row.question_type !== 'multiple_choice') continue;
+          if (row.source !== REGENERATION_SOURCE_TAG) continue;
           const cid = Number(row.chapter_id);
           if (counts.has(cid)) {
             counts.get(cid)!.mcqs += 1;
           }
         }
+        if (mcqData.length < pageSize) break;
       }
     } catch (err) {
       console.warn('[Inventory] Supabase inventory fetch error, using zero baseline:', err);
@@ -834,6 +861,9 @@ export async function runBatchSubmission(isMock: boolean = false): Promise<void>
 
       if (Array.isArray(bankCasesData)) {
         for (const row of bankCasesData) {
+          // Only track phenotypes from already-regenerated 20th-edition beds
+          // so each chapter starts fresh with classic -> complex -> atypical.
+          if (!isRegeneratedBedRow(row)) continue;
           const cid = Number(row.chapter_id);
           const pheno =
             row.phenotype_title ||
@@ -883,7 +913,7 @@ export async function runBatchSubmission(isMock: boolean = false): Promise<void>
       if (!isMock && requests.length >= MAX_REQUESTS_PER_LIVE_BATCH) break;
 
       const caseIdx = candidate.currentBeds + i + 1;
-      const estimatedCost = calculateBatchCost(1500 + extraChapterTokens, 1000);
+      const estimatedCost = calculateBatchCost(2400 + extraChapterTokens, 3100);
 
       if (projectedCost + estimatedCost > maxSpendAllowed) {
         break;
@@ -910,7 +940,7 @@ export async function runBatchSubmission(isMock: boolean = false): Promise<void>
         body: {
           model: BATCH_MODEL,
           messages: builtBedReq.messages,
-          temperature: builtBedReq.temperature,
+          reasoning: { effort: 'medium' },
           max_tokens: builtBedReq.max_tokens,
         },
       });
@@ -921,7 +951,7 @@ export async function runBatchSubmission(isMock: boolean = false): Promise<void>
     // Generate MCQs needed using the exact `buildQuestionsGenerationRequest` from `lib/ai/openrouter.ts`
     if (candidate.mcqsNeeded > 0 && (isMock || requests.length < MAX_REQUESTS_PER_LIVE_BATCH)) {
       const count = Math.min(candidate.mcqsNeeded, 10);
-      const estimatedCost = calculateBatchCost(1200 + extraChapterTokens, 1500);
+      const estimatedCost = calculateBatchCost(2600 + extraChapterTokens, 6200);
 
       if (projectedCost + estimatedCost <= maxSpendAllowed) {
         const stdCount = Math.round(count * 0.6);
@@ -947,7 +977,7 @@ export async function runBatchSubmission(isMock: boolean = false): Promise<void>
           body: {
             model: BATCH_MODEL,
             messages: builtMcqReq.messages,
-            temperature: builtMcqReq.temperature,
+            reasoning: { effort: 'medium' },
             max_tokens: builtMcqReq.max_tokens,
           },
         });
@@ -1195,7 +1225,11 @@ export async function runPollAndIngest(isMock: boolean = false): Promise<PollAnd
           const normalizedQuestions = normalizeBedQuestionsForDatabase(parsed, {
             id: Number(customData.chapterId),
             title: chapterTitle,
-          });
+          }).map((q: any) => ({
+            ...q,
+            generatorModel: REGENERATION_GENERATOR_MODEL,
+            bookEdition: REGENERATION_BOOK_EDITION,
+          }));
 
           const stage1Vignette = normalizedQuestions[0]?.vignette || '';
           const phenotypeTitle = stage1Vignette
@@ -1235,7 +1269,7 @@ export async function runPollAndIngest(isMock: boolean = false): Promise<PollAnd
               options: cleanedOptions,
               correct_option: normQ.correctOption,
               explanation: normQ.explanation,
-              source: 'ai_generated',
+              source: REGENERATION_SOURCE_TAG,
               times_shown: 0,
             });
             itemsIngested++;
@@ -1247,18 +1281,64 @@ export async function runPollAndIngest(isMock: boolean = false): Promise<PollAnd
       }
     }
 
-    // Persist to Supabase in bulk if not in mock mode
+    // Persist to Supabase in bulk if not in mock mode, then atomically evict
+    // 1 legacy 19th-edition item per newly ingested 20th-edition GPT-6.2 Sol item.
     if (!isMock && supabase) {
       if (bedRowsToInsert.length > 0) {
         const { error: bedError } = await supabase.from('bed_case_bank').insert(bedRowsToInsert);
         if (bedError) {
           throw new Error(`Falha ao inserir em bed_case_bank: ${bedError.message}`);
         }
+        const bedsPerChap = new Map<number, number>();
+        for (const row of bedRowsToInsert) {
+          bedsPerChap.set(row.chapter_id, (bedsPerChap.get(row.chapter_id) || 0) + 1);
+        }
+        for (const [cid, countInserted] of bedsPerChap.entries()) {
+          const { data: chapBeds } = await supabase
+            .from('bed_case_bank')
+            .select('id, questions, times_used, created_at')
+            .eq('chapter_id', cid)
+            .order('times_used', { ascending: true })
+            .order('created_at', { ascending: true });
+          const legacyBeds = (chapBeds || []).filter((r: any) => !isRegeneratedBedRow(r));
+          const evictIds = legacyBeds.slice(0, countInserted).map((r: any) => r.id);
+          if (evictIds.length > 0) {
+            await supabase.from('bed_case_bank').delete().in('id', evictIds);
+          }
+        }
       }
       if (mcqRowsToInsert.length > 0) {
         const { error: mcqError } = await supabase.from('question_bank').insert(mcqRowsToInsert);
         if (mcqError) {
           throw new Error(`Falha ao inserir em question_bank: ${mcqError.message}`);
+        }
+        const mcqsPerChap = new Map<number, number>();
+        for (const row of mcqRowsToInsert) {
+          mcqsPerChap.set(row.chapter_id, (mcqsPerChap.get(row.chapter_id) || 0) + 1);
+        }
+        for (const [cid, countInserted] of mcqsPerChap.entries()) {
+          const { data: legacyMcqs } = await supabase
+            .from('question_bank')
+            .select('id, created_at')
+            .eq('chapter_id', cid)
+            .eq('question_type', 'multiple_choice')
+            .neq('source', REGENERATION_SOURCE_TAG)
+            .order('created_at', { ascending: true });
+          if (!legacyMcqs || legacyMcqs.length === 0) continue;
+          const legacyIds = legacyMcqs.map((r: any) => r.id);
+          const { data: histRows } = await supabase
+            .from('user_question_history')
+            .select('question_id')
+            .in('question_id', legacyIds);
+          const protectedIds = new Set((histRows || []).map((h: any) => String(h.question_id)));
+          const evictCandidates = [
+            ...legacyMcqs.filter((r: any) => !protectedIds.has(String(r.id))),
+            ...legacyMcqs.filter((r: any) => protectedIds.has(String(r.id))),
+          ];
+          const evictIds = evictCandidates.slice(0, countInserted).map((r: any) => r.id);
+          if (evictIds.length > 0) {
+            await supabase.from('question_bank').delete().in('id', evictIds);
+          }
         }
       }
     }
@@ -1360,8 +1440,8 @@ export async function runStatusDisplay(): Promise<void> {
   console.log('📊 GOVERNANÇA ORÇAMENTÁRIA (HARD BUDGET CAPS — SOMENTE GERAÇÃO NOTURNA):');
   console.log('--------------------------------------------------------------------------------');
   console.log(`• Teto Diário ($0.15/dia):     Realizado: $${dailyAccumulated.toFixed(6)} | Reserva Pendente: $${dailyPendingReserved.toFixed(6)} | Total: $${dailyTotalWithPendingReserved.toFixed(6)} | Restante: $${remainingDaily.toFixed(6)} (${((dailyTotalWithPendingReserved / DAILY_HARD_CAP_USD) * 100).toFixed(1)}% usado)`);
-  console.log(`• Teto Mensal ($0.90/mês):    Realizado: $${monthlyAccumulated.toFixed(6)} | Reserva Pendente: $${monthlyPendingReserved.toFixed(6)} | Total: $${monthlyTotalWithPendingReserved.toFixed(6)} | Restante: $${remainingMonthly.toFixed(6)} (${((monthlyTotalWithPendingReserved / MONTHLY_HARD_CAP_USD) * 100).toFixed(1)}% usado)`);
-  console.log(`• Modelo em Lote:             ${BATCH_MODEL} ($0.05 / 1M prompt, $0.25 / 1M completion)`);
+  console.log(`• Teto Mensal ($${MONTHLY_HARD_CAP_USD.toFixed(2)}/mês):    Realizado: $${monthlyAccumulated.toFixed(6)} | Reserva Pendente: $${monthlyPendingReserved.toFixed(6)} | Total: $${monthlyTotalWithPendingReserved.toFixed(6)} | Restante: $${remainingMonthly.toFixed(6)} (${((monthlyTotalWithPendingReserved / MONTHLY_HARD_CAP_USD) * 100).toFixed(1)}% usado)`);
+  console.log(`• Modelo em Lote:             ${BATCH_MODEL} ($1.00 / 1M prompt, $5.00 / 1M completion)`);
 
   const pending = await listPendingBatchLedgers(supabase, 'nightly_generation');
   console.log(`• Lotes Pendentes em Fila:    ${pending.length}`);

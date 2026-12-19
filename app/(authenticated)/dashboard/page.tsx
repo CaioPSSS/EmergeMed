@@ -509,7 +509,9 @@ export default function DashboardPage() {
         ...fsrsUpdate,
       });
 
-      await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+      if (!isAlreadyRead) {
+        await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+      }
     }
 
     router.push(`/testes?chapterId=${target.id}`);
@@ -588,7 +590,7 @@ export default function DashboardPage() {
             Central de Preparação Clínica
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-            Livro Medicina de Emergência 19ª Edição — {CHAPTERS_DATA.length} Capítulos de Prática Intensiva
+            Livro Medicina de Emergência 19ª Edição — {chaptersList.length} Capítulos de Prática Intensiva
           </p>
         </div>
 
@@ -631,7 +633,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#f8fafc', marginTop: '12px' }}>
-            {stats.totalRead} <span style={{ fontSize: '1rem', color: 'var(--text-subtle)', fontWeight: 500 }}>/ {CHAPTERS_DATA.length}</span>
+            {stats.totalRead} <span style={{ fontSize: '1rem', color: 'var(--text-subtle)', fontWeight: 500 }}>/ {chaptersList.length}</span>
           </div>
         </div>
 
@@ -695,7 +697,7 @@ export default function DashboardPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
             {snapshot.recommendations.map((recItem: any) => {
-              const cap = CHAPTERS_DATA.find((c) => c.id === recItem.selectedChapterId || c.id === recItem.recommendedChapterId);
+              const cap = chaptersList.find((c) => c.id === recItem.selectedChapterId || c.id === recItem.recommendedChapterId);
               if (!cap) return null;
 
               const isSelected = currentChapter?.id === cap.id;

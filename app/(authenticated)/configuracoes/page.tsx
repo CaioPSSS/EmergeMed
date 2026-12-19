@@ -44,9 +44,9 @@ export default function ConfiguracoesPage() {
   const supabase = createClient();
 
   const [openrouterKey, setOpenrouterKey] = useState<string>('');
-  const [questionModel, setQuestionModel] = useState<string>('openai/gpt-6-luna');
-  const [prescriptionModel, setPrescriptionModel] = useState<string>('openai/gpt-6-luna');
-  const [fallbackModel, setFallbackModel] = useState<string>('deepseek/deepseek-v4.1-flash');
+  const [questionModel, setQuestionModel] = useState<string>('openai/gpt-6.2-sol');
+  const [prescriptionModel, setPrescriptionModel] = useState<string>('openai/gpt-6.2-sol');
+  const [fallbackModel, setFallbackModel] = useState<string>('openai/gpt-6.1-terra');
 
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export default function ConfiguracoesPage() {
   const [refreshingStats, setRefreshingStats] = useState<boolean>(false);
 
   const DAILY_HARD_CAP = 0.15;
-  const MONTHLY_HARD_CAP = 0.90;
+  const MONTHLY_HARD_CAP = 4.50;
 
   async function loadData() {
     setLoadingSettings(true);
@@ -142,9 +142,13 @@ export default function ConfiguracoesPage() {
           let monthTotal = 0;
           let capFlag = false;
 
-          ledger.forEach((item) => {
+          ledger.forEach((item: any) => {
+            if (item.batch_id && String(item.batch_id).startsWith('batch_mock_')) return;
+            const kind = item.batch_kind === 'plantao_correction' ? 'plantao_correction' : 'nightly_generation';
+            if (kind !== 'nightly_generation') return;
+
             const itemTime = new Date(item.submission_timestamp);
-            const cost = Number(item.cost_usd || 0);
+            const cost = item.status === 'submitted' ? 0 : Number(item.cost_usd || 0);
 
             if (itemTime >= startOfMonth) {
               monthTotal += cost;
@@ -392,10 +396,11 @@ export default function ConfiguracoesPage() {
               onChange={(e) => setQuestionModel(e.target.value)}
               style={{ background: 'rgba(15, 23, 42, 0.8)' }}
             >
-              <optgroup label="⭐ Modelos Oficiais Aprovados">
-                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/1M - 🥇 Padrão Ouro Clínico)</option>
-                <option value="deepseek/deepseek-v4.1-flash">DeepSeek V4.1 Flash ($0.0336/1M - ⚡ CED Architecture)</option>
-                <option value="deepseek/deepseek-v4-flash-0731">DeepSeek V4 Flash 0731 ($0.0128/1M - Fallback Rápido)</option>
+              <optgroup label="⭐ Modelos Oficiais Aprovados (Dez/2026)">
+                <option value="openai/gpt-6.2-sol">OpenAI GPT-6.2 Sol ($2.00/$10.00 sync · $1.00/$5.00 batch — 🥇 Padrão Ouro)</option>
+                <option value="openai/gpt-6.1-terra">OpenAI GPT-6.1 Terra ($1.00/$5.00 sync · $0.50/$2.50 batch — Contingência)</option>
+                <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017 ($0.045/$0.25 — Economia)</option>
+                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/$0.50 — Legado)</option>
               </optgroup>
             </select>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)', marginTop: '4px' }}>
@@ -413,10 +418,11 @@ export default function ConfiguracoesPage() {
               onChange={(e) => setPrescriptionModel(e.target.value)}
               style={{ background: 'rgba(15, 23, 42, 0.8)' }}
             >
-              <optgroup label="⭐ Modelos Oficiais Aprovados">
-                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/1M - 🥇 Avaliação Rigorosa UPA)</option>
-                <option value="deepseek/deepseek-v4.1-flash">DeepSeek V4.1 Flash ($0.0336/1M - #1 Saúde OpenRouter)</option>
-                <option value="deepseek/deepseek-v4-pro-0813">DeepSeek V4 Pro 0813 ($0.2495/1M - 1.6T MoE Audit)</option>
+              <optgroup label="⭐ Modelos Oficiais Aprovados (Dez/2026)">
+                <option value="openai/gpt-6.2-sol">OpenAI GPT-6.2 Sol ($2.00/$10.00 sync · $1.00/$5.00 batch — 🥇 Preceptor Sênior)</option>
+                <option value="openai/gpt-6.1-terra">OpenAI GPT-6.1 Terra ($1.00/$5.00 sync · $0.50/$2.50 batch — Contingência)</option>
+                <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017 ($0.045/$0.25 — Economia)</option>
+                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/$0.50 — Legado)</option>
               </optgroup>
             </select>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)', marginTop: '4px' }}>
@@ -434,10 +440,11 @@ export default function ConfiguracoesPage() {
               onChange={(e) => setFallbackModel(e.target.value)}
               style={{ background: 'rgba(15, 23, 42, 0.8)' }}
             >
-              <optgroup label="⭐ Modelos Oficiais Aprovados">
-                <option value="deepseek/deepseek-v4.1-flash">DeepSeek V4.1 Flash ($0.0336/1M - Resiliente)</option>
-                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/1M - Backup Raciocínio)</option>
-                <option value="xiaomi/mimo-v2.6-flash">Xiaomi MiMo-V2.6 Flash ($0.10/1M - Velocidade Pura)</option>
+              <optgroup label="⭐ Modelos Oficiais Aprovados (Dez/2026)">
+                <option value="openai/gpt-6.1-terra">OpenAI GPT-6.1 Terra ($1.00/$5.00 — Backup Clínico)</option>
+                <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash 1017 ($0.045/$0.25 — Síntese & Contingência)</option>
+                <option value="xiaomi/mimo-v2.6-flash">Xiaomi MiMo-V2.6 Flash ($0.14/$0.28 — Voz & Extração)</option>
+                <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna ($0.10/$0.50 — Legado)</option>
               </optgroup>
             </select>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)', marginTop: '4px' }}>
@@ -462,26 +469,26 @@ export default function ConfiguracoesPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #38bdf8' }}>
               <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.82rem' }}>CLINICAL_CORE</div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>openai/gpt-6-luna</strong></div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: deepseek-v4.1-flash</div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>openai/gpt-6.2-sol</strong></div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: gpt-6.1-terra</div>
             </div>
 
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #10b981' }}>
               <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.82rem' }}>CLINICAL_EVALUATION</div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>openai/gpt-6-luna</strong></div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: deepseek-v4.1-flash / pro</div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>openai/gpt-6.2-sol</strong></div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: gpt-6.1-terra</div>
             </div>
 
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #a855f7' }}>
               <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.82rem' }}>CLINICAL_FEEDBACK</div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>deepseek/deepseek-v4.1-flash</strong></div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: openai/gpt-6-luna</div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>deepseek/deepseek-v4.1-flash-1017</strong></div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Síntese ancorada no Sol</div>
             </div>
 
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #f59e0b' }}>
               <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.82rem' }}>PRESCRIPTION_FAST_FORMAT</div>
               <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>xiaomi/mimo-v2.6-flash (~1,8s)</strong></div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Fallback: openai/gpt-6-luna</div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Voz & Extração PDF</div>
             </div>
           </div>
         </div>
@@ -514,7 +521,7 @@ export default function ConfiguracoesPage() {
               <Clock size={20} color="#a855f7" /> Histórico de Lotes Assíncronos (OpenRouter Batch API)
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '4px' }}>
-              Execuções noturnas com o modelo <code>openai/gpt-6-luna:batch</code> ($0.05 / $0.25 por 1M tokens — 50% off).
+              Execuções noturnas com o modelo <code>openai/gpt-6.2-sol:batch</code> ($1.00 / $5.00 por 1M tokens — 50% off, Plano Suave $0.15/dia · $4.50/mês) e síntese em <code>deepseek/deepseek-v4.1-flash-1017:batch</code>.
             </p>
           </div>
 

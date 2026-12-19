@@ -1,6 +1,6 @@
 -- =============================================================================
 -- EmergeMed Supabase Database Schema  (IDEMPOTENTE / SEMPRE REEXECUTÁVEL)
--- Sincronizado com as migrations até 20261016000003_batch_ledger_kind.sql
+-- Sincronizado com as migrations até 20261024000000_plantao_batch_cron.sql
 --
 -- Regras deste arquivo:
 --   * CREATE TABLE / INDEX / EXTENSION sempre com IF NOT EXISTS.
@@ -199,10 +199,6 @@ CREATE INDEX IF NOT EXISTS idx_tests_user_mode ON public.tests (user_id, mode);
 CREATE INDEX IF NOT EXISTS idx_tests_user_completed ON public.tests (user_id, completed);
 CREATE INDEX IF NOT EXISTS idx_tests_user_status ON public.tests (user_id, status);
 CREATE INDEX IF NOT EXISTS idx_review_stats_next_review ON public.chapter_review_stats (user_id, next_review_at);
--- B-Tree da 20260803 que não são redundantes com os acima. Os demais índices dessa
--- migration (idx_tests_user_id, idx_tests_user_id_completed, idx_tests_user_id_mode,
--- idx_chapter_review_stats_user_id, _user_chapter, _user_next_review) duplicam índices
--- já definidos aqui e por isso não são recriados.
 CREATE INDEX IF NOT EXISTS idx_tests_created_at_desc ON public.tests USING btree (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_chapter_review_stats_chapter_id ON public.chapter_review_stats USING btree (chapter_id);
 CREATE INDEX IF NOT EXISTS idx_chapter_review_stats_next_review_at ON public.chapter_review_stats USING btree (next_review_at);
@@ -233,7 +229,7 @@ CREATE POLICY "Users can manage their own chapter progress"
   FOR ALL
   USING (auth.uid() = user_id);
 
--- Policies for chapter_contents (readable by all authenticated users, writable by authenticated)
+-- Policies for chapter_contents (readable/insertable/updatable by authenticated, delete restricted to custom chapters >= 1001)
 DROP POLICY IF EXISTS "Authenticated users can read chapter contents" ON public.chapter_contents;
 CREATE POLICY "Authenticated users can read chapter contents"
   ON public.chapter_contents
@@ -244,9 +240,24 @@ CREATE POLICY "Authenticated users can read chapter contents"
 DROP POLICY IF EXISTS "Authenticated users can insert/update chapter contents" ON public.chapter_contents;
 CREATE POLICY "Authenticated users can insert/update chapter contents"
   ON public.chapter_contents
-  FOR ALL
+  FOR INSERT
   TO authenticated
-  USING (true);
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users can update chapter contents" ON public.chapter_contents;
+CREATE POLICY "Authenticated users can update chapter contents"
+  ON public.chapter_contents
+  FOR UPDATE
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users can delete custom chapter contents" ON public.chapter_contents;
+CREATE POLICY "Authenticated users can delete custom chapter contents"
+  ON public.chapter_contents
+  FOR DELETE
+  TO authenticated
+  USING (chapter_id >= 1001);
 
 -- Policies for tests
 DROP POLICY IF EXISTS "Users can manage their own tests" ON public.tests;
@@ -262,9 +273,7 @@ CREATE POLICY "Users can manage their own settings"
   FOR ALL
   USING (auth.uid() = user_id);
 
--- Policies for chapter_weights
--- (a migration 20260809 cria "Authenticated users can insert/update chapter weights",
---  equivalente a esta; se ela já existir no banco, é inofensiva e não é tocada aqui)
+-- Policies for chapter_weights (delete restricted to custom chapters >= 1001)
 DROP POLICY IF EXISTS "Authenticated users can read weights" ON public.chapter_weights;
 CREATE POLICY "Authenticated users can read weights"
   ON public.chapter_weights
@@ -275,9 +284,24 @@ CREATE POLICY "Authenticated users can read weights"
 DROP POLICY IF EXISTS "Authenticated users can manage weights" ON public.chapter_weights;
 CREATE POLICY "Authenticated users can manage weights"
   ON public.chapter_weights
-  FOR ALL
+  FOR INSERT
   TO authenticated
-  USING (true);
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users can update weights" ON public.chapter_weights;
+CREATE POLICY "Authenticated users can update weights"
+  ON public.chapter_weights
+  FOR UPDATE
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users can delete custom weights" ON public.chapter_weights;
+CREATE POLICY "Authenticated users can delete custom weights"
+  ON public.chapter_weights
+  FOR DELETE
+  TO authenticated
+  USING (chapter_id >= 1001);
 
 -- Policies for chapter_review_stats
 DROP POLICY IF EXISTS "Users can manage their own review stats" ON public.chapter_review_stats;
@@ -334,7 +358,7 @@ ALTER TABLE public.question_bank
 -- Table: user_question_history (SRS queue tracking per user and question)
 CREATE TABLE IF NOT EXISTS public.user_question_history (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID NOT NULL,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   question_id UUID NOT NULL REFERENCES public.question_bank(id) ON DELETE CASCADE,
   chapter_id TEXT NOT NULL,
   last_is_correct BOOLEAN NOT NULL,
@@ -416,7 +440,11 @@ CREATE POLICY "Authenticated users can read questions"
 
 DROP POLICY IF EXISTS "Authenticated users can manage questions" ON public.question_bank;
 CREATE POLICY "Authenticated users can manage questions"
-  ON public.question_bank FOR ALL TO authenticated USING (true);
+  ON public.question_bank FOR INSERT TO authenticated WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users can update questions" ON public.question_bank;
+CREATE POLICY "Authenticated users can update questions"
+  ON public.question_bank FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Users can read own question history" ON public.user_question_history;
 CREATE POLICY "Users can read own question history"
@@ -567,8 +595,6 @@ CREATE POLICY "Users can delete own custom chapters"
 
 -- =============================================================================
 -- TABLE: bed_case_bank (Banco de Casos Clínicos Estruturados para Modo Plantão)
--- (o backfill a partir de public.tests da migration 20261015000000 NÃO é repetido
---  aqui: ele inseriria linhas duplicadas a cada execução)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS public.bed_case_bank (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -625,8 +651,6 @@ CREATE TABLE IF NOT EXISTS public.batch_generation_ledger (
 
 -- migration 20261016000003: batch_kind separa geração noturna (tetos US$ 0.15/dia e
 -- US$ 0.90/mês) das correções do Modo Plantão (sem teto).
--- Em tabela pré-existente, adiciona a coluna E reclassifica as correções de plantão
--- já registradas, uma única vez (só entra aqui enquanto a coluna não existe).
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -690,6 +714,25 @@ CREATE POLICY "Allow authenticated update batch_generation_ledger"
 DROP POLICY IF EXISTS "Allow service_role all batch_generation_ledger" ON public.batch_generation_ledger;
 CREATE POLICY "Allow service_role all batch_generation_ledger"
   ON public.batch_generation_ledger
+  TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+-- =============================================================================
+-- TABLE & FUNCTION: app_cron_config / check_pending_plantao_batches (migration 20261024000000)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS public.app_cron_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.app_cron_config ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.app_cron_config FROM anon, authenticated;
+
+DROP POLICY IF EXISTS "Allow service_role all app_cron_config" ON public.app_cron_config;
+CREATE POLICY "Allow service_role all app_cron_config"
+  ON public.app_cron_config
   TO service_role
   USING (true)
   WITH CHECK (true);

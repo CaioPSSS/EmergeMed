@@ -66,25 +66,25 @@ async function runAdversarialM3(): Promise<void> {
   // ==========================================================================
   console.log('--- CATEGORY 1: Mathematical Cost & Micro-pricing ---');
 
-  // 1.1: 1M prompt + 1M completion = $0.05 + $0.25 = $0.30
+  // 1.1: 1M prompt + 1M completion = $1.00 + $5.00 = $6.00 (GPT-6.2 Sol :batch)
   const cost1 = calculateBatchCost(1_000_000, 1_000_000);
-  check('M3.1.1', 'Pricing', '1M prompt + 1M completion equals strictly $0.30', cost1 === 0.3);
+  check('M3.1.1', 'Pricing', '1M prompt + 1M completion equals strictly $6.00', cost1 === 6);
 
-  // 1.2: Standard batch request: 1500 prompt, 1000 completion = $0.000325
+  // 1.2: Standard batch request: 1500 prompt, 1000 completion = $0.0065
   const cost2 = calculateBatchCost(1500, 1000);
-  check('M3.1.2', 'Pricing', '1500 prompt + 1000 completion equals strictly $0.000325', cost2 === 0.000325);
+  check('M3.1.2', 'Pricing', '1500 prompt + 1000 completion equals strictly $0.006500', cost2 === 0.0065);
 
   // 1.3: Zero tokens = $0.000000
   const cost3 = calculateBatchCost(0, 0);
   check('M3.1.3', 'Pricing', '0 tokens equals strictly $0.000000', cost3 === 0);
 
-  // 1.4: 10,000 prompt tokens = $0.000500
+  // 1.4: 10,000 prompt tokens = $0.010000
   const cost4 = calculateBatchCost(10_000, 0);
-  check('M3.1.4', 'Pricing', '10k prompt tokens equals strictly $0.000500', cost4 === 0.0005);
+  check('M3.1.4', 'Pricing', '10k prompt tokens equals strictly $0.010000', cost4 === 0.01);
 
-  // 1.5: 10,000 completion tokens = $0.002500
+  // 1.5: 10,000 completion tokens = $0.050000
   const cost5 = calculateBatchCost(0, 10_000);
-  check('M3.1.5', 'Pricing', '10k completion tokens equals strictly $0.002500', cost5 === 0.0025);
+  check('M3.1.5', 'Pricing', '10k completion tokens equals strictly $0.050000', cost5 === 0.05);
 
   // 1.6: Negative prompt tokens throws error
   let negPromptThrew = false;
@@ -106,7 +106,7 @@ async function runAdversarialM3(): Promise<void> {
 
   // 1.8: Precision rounding to 6 decimal places preserves micro-cents
   const cost8 = calculateBatchCost(1234, 5678);
-  const expected8 = Number(((1234 / 1e6) * 0.05 + (5678 / 1e6) * 0.25).toFixed(6));
+  const expected8 = Number(((1234 / 1e6) * 1.0 + (5678 / 1e6) * 5.0).toFixed(6));
   check('M3.1.8', 'Pricing', 'Micro-cost precision preserves 6 decimal places accurately', cost8 === expected8);
 
   // ==========================================================================
@@ -126,21 +126,21 @@ async function runAdversarialM3(): Promise<void> {
   const cap3 = evaluateBudgetCapBreach(0.15, 0.50, 0.0001);
   check('M3.2.3', 'BudgetCap', 'Further expenditure at $0.15 daily ceiling is blocked', cap3.canProceed === false);
 
-  // 2.4: Exactly at Monthly Cap: 0.05 daily, 0.899999 + 0.000001 = 0.900000 monthly -> can proceed
-  const cap4 = evaluateBudgetCapBreach(0.05, 0.899999, 0.000001);
-  check('M3.2.4', 'BudgetCap', 'Reaching exactly $0.900000 monthly does NOT breach cap', cap4.canProceed === true);
+  // 2.4: Exactly at Monthly Cap: 0.05 daily, 4.499999 + 0.000001 = 4.500000 monthly -> can proceed
+  const cap4 = evaluateBudgetCapBreach(0.05, 4.499999, 0.000001);
+  check('M3.2.4', 'BudgetCap', 'Reaching exactly $4.500000 monthly does NOT breach cap', cap4.canProceed === true);
 
-  // 2.5: 1 micro-cent above Monthly Cap: 0.05 daily, 0.900000 + 0.000001 = 0.900001 -> BREACH
-  const cap5 = evaluateBudgetCapBreach(0.05, 0.900000, 0.000001);
-  check('M3.2.5', 'BudgetCap', '$0.900001 monthly spend is intercepted with monthly_cap breach', cap5.canProceed === false && cap5.reason === 'monthly_cap');
+  // 2.5: 1 micro-cent above Monthly Cap: 0.05 daily, 4.500000 + 0.000001 = 4.500001 -> BREACH
+  const cap5 = evaluateBudgetCapBreach(0.05, 4.500000, 0.000001);
+  check('M3.2.5', 'BudgetCap', '$4.500001 monthly spend is intercepted with monthly_cap breach', cap5.canProceed === false && cap5.reason === 'monthly_cap');
 
-  // 2.6: Both Caps breached simultaneously: daily 0.16, monthly 0.95 -> Daily takes precedence
-  const cap6 = evaluateBudgetCapBreach(0.15, 0.90, 0.01);
+  // 2.6: Both Caps breached simultaneously: daily 0.16, monthly 4.51 -> Daily takes precedence
+  const cap6 = evaluateBudgetCapBreach(0.15, 4.50, 0.01);
   check('M3.2.6', 'BudgetCap', 'Dual cap breach flags daily_cap prior to monthly', cap6.canProceed === false && cap6.reason === 'daily_cap');
 
   // 2.7: Constant invariants
   check('M3.2.7', 'BudgetCap', 'DAILY_HARD_CAP_USD is strictly 0.15', DAILY_HARD_CAP_USD === 0.15);
-  check('M3.2.8', 'BudgetCap', 'MONTHLY_HARD_CAP_USD is strictly 0.90', MONTHLY_HARD_CAP_USD === 0.90);
+  check('M3.2.8', 'BudgetCap', 'MONTHLY_HARD_CAP_USD is strictly 4.5', MONTHLY_HARD_CAP_USD === 4.5);
 
   // ==========================================================================
   // 3. CANDIDATE PRIORITIZATION TREE & SATURATION CONTROL
@@ -444,7 +444,7 @@ async function runAdversarialM3(): Promise<void> {
   // ==========================================================================
   console.log('\n--- CATEGORY 6: Client & CLI Configuration ---');
 
-  check('M3.6.1', 'Client', 'BATCH_MODEL is strictly openai/gpt-6-luna:batch', BATCH_MODEL === 'openai/gpt-6-luna:batch');
+  check('M3.6.1', 'Client', 'BATCH_MODEL is strictly openai/gpt-6.2-sol:batch', BATCH_MODEL === 'openai/gpt-6.2-sol:batch');
 
   check('M3.6.2', 'Client', 'sanitizeApiKey in mock mode returns mock key without error', sanitizeApiKey(undefined, true) === 'mock-openrouter-key');
 

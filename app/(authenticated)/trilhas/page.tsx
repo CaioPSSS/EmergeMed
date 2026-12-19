@@ -25,7 +25,7 @@ export default async function TrilhasPage() {
 
   const { data: testsList } = await supabase
     .from('tests')
-    .select('id, chapter_ids, mode, score, completed, completed_at, results')
+    .select('id, chapter_ids, mode, status, score, completed, completed_at, results, plantao_data')
     .eq('user_id', user.id);
 
   const snapshot = buildReadinessSnapshot({

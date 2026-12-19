@@ -9,14 +9,21 @@ on:
 jobs:
   ping-database:
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
     steps:
       - name: Ping Supabase Database
         run: |
           echo "Pinging Supabase to prevent auto-pause..."
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::❌ SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL or SUPABASE_ANON_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY secret is not configured."
+            exit 1
+          fi
           response=$(curl -s -o /dev/null -w "%{http_code}" \
-            "${{ secrets.SUPABASE_URL }}/rest/v1/chapter_progress?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+            "${SUPABASE_URL}/rest/v1/chapter_progress?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
           echo "Response code: $response"
           if [ "$response" -eq 200 ] || [ "$response" -eq 406 ]; then
             echo "✅ Supabase is alive and responding."

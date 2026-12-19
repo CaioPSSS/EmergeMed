@@ -52,6 +52,11 @@ export function ChapterReaderModal({
     }
 
     async function fetchContent() {
+      if (chapter!.content) {
+        setContent(chapter!.content);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       try {
         const { data } = await supabase

@@ -70,6 +70,17 @@ export default function CapitulosPage() {
       setAllChapters(unifiedCaps);
       setQueueChapterIds(queueItems.map((item) => item.chapter_id));
 
+      if (typeof window !== 'undefined') {
+        const capParam = new URLSearchParams(window.location.search).get('cap');
+        if (capParam) {
+          const capId = parseInt(capParam, 10);
+          const targetCap = unifiedCaps.find((c) => c.id === capId);
+          if (targetCap) {
+            setReaderChapterTarget(targetCap);
+          }
+        }
+      }
+
       if (progressRes.data) {
         const pMap: Record<number, { is_read: boolean; read_count: number; last_read_at?: string }> = {};
         const readIds: number[] = [];
@@ -137,7 +148,9 @@ export default function CapitulosPage() {
         ...fsrsUpdate,
       });
 
-      await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+      if (!isAlreadyRead) {
+        await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+      }
 
       setProgressMap((prev) => ({
         ...prev,

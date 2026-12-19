@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       rawText,
       apiKey,
       model: 'xiaomi/mimo-v2.6-flash',
-      fallbackModel: 'openai/gpt-6-luna',
+      fallbackModel: 'openai/gpt-6.1-terra',
     });
 
     return NextResponse.json({ formattedPrescription: formattedPrescription || rawText });

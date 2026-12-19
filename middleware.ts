@@ -16,11 +16,13 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/testes') ||
     request.nextUrl.pathname.startsWith('/historico') ||
     request.nextUrl.pathname.startsWith('/configuracoes') ||
-    request.nextUrl.pathname.startsWith('/plantoes');
-  const isProtectedApi = request.nextUrl.pathname.startsWith('/api/');
+    request.nextUrl.pathname.startsWith('/plantoes') ||
+    request.nextUrl.pathname.startsWith('/trilhas');
+  const isCronApi = request.nextUrl.pathname.startsWith('/api/cron/');
+  const isProtectedApi = request.nextUrl.pathname.startsWith('/api/') && !isCronApi;
   const isMaintenancePage = request.nextUrl.pathname === '/maintenance';
 
-  // Fast path: skip Supabase entirely for non-protected, non-auth routes
+  // Fast path: skip Supabase entirely for non-protected, non-auth routes (including /api/cron/* which uses CRON_SECRET)
   if (!isAuthPage && !isProtectedPage && !isProtectedApi && !isMaintenancePage) {
     return supabaseResponse;
   }
@@ -31,19 +33,29 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    // If Supabase is not configured, block protected pages instead of silently allowing access
+    // If Supabase is not configured, block protected pages and APIs instead of silently allowing access
     if (isProtectedPage) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
       return NextResponse.redirect(url);
     }
+    if (isProtectedApi) {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    }
     return supabaseResponse;
   }
+
+  // AbortController with 4s timeout to prevent middleware from hanging when Supabase is paused/down
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
 
   const supabase = createServerClient(
     supabaseUrl,
     supabaseAnonKey,
     {
+      global: {
+        fetch: (url: RequestInfo | URL, options?: RequestInit) => fetch(url, { ...options, signal: controller.signal }),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -67,11 +79,6 @@ export async function middleware(request: NextRequest) {
   let supabaseDown = false;
 
   try {
-    // AbortController with 4s timeout to prevent middleware from hanging
-    // Vercel middleware timeout is ~25s, but we want to fail fast
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-
     const { data, error } = await supabase.auth.getUser();
     clearTimeout(timeoutId);
 
@@ -79,14 +86,21 @@ export async function middleware(request: NextRequest) {
       user = data.user;
     }
   } catch (error: any) {
+    clearTimeout(timeoutId);
     console.error('Middleware: Supabase auth check failed:', error?.message || error);
     supabaseDown = true;
   }
 
   // If Supabase is down and user is trying to access protected content,
-  // redirect to maintenance page instead of showing a 504
+  // redirect pages to maintenance page and return 503 JSON for API routes
   if (supabaseDown) {
-    if (isProtectedPage || isProtectedApi) {
+    if (isProtectedApi) {
+      return NextResponse.json(
+        { error: 'Serviço temporariamente indisponível (manutenção).' },
+        { status: 503 }
+      );
+    }
+    if (isProtectedPage) {
       const url = request.nextUrl.clone();
       url.pathname = '/maintenance';
       return NextResponse.redirect(url);

@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "test": "tsx scripts/test-learning-engine.ts",
+    "test:e2e": "tsx scripts/run-e2e-tests.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

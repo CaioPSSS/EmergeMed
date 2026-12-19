@@ -19,6 +19,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      POLL_TARGET_TEST_ID: ${{ github.event.inputs.test_id }}
 
     steps:
       - name: Checkout repository
@@ -36,9 +37,4 @@ jobs:
       - name: Run Plantão Batch Polling & Auto-Chaining
         run: |
           set -euo pipefail
-          TEST_ARG=""
-          if [ -n "${{ github.event.inputs.test_id || '' }}" ]; then
-            TEST_ARG="--test-id ${{ github.event.inputs.test_id }}"
-          fi
-
-          npx tsx scripts/poll-plantao-batches.ts $TEST_ARG
+          npx tsx scripts/poll-plantao-batches.ts

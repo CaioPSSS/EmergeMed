@@ -3,12 +3,12 @@
  * (OpenRouter Nightly Batch Pipeline & Budget Ledger)
  *
  * Requirements R4 and R5:
- * 1. Exact mathematical cost calculation for `openai/gpt-6-luna:batch` across token values:
+ * 1. Exact mathematical cost calculation for `openai/gpt-6.2-sol:batch` across token values:
  *    (0, 1000, 1M, fractional micro-costs, negative validation, high-precision oracle).
  * 2. Daily Hard Cap ($0.15/day) boundary values:
  *    ($0.149999 allows submit, $0.150000 halts with capped status).
- * 3. Monthly Hard Cap ($0.90/month) boundary values:
- *    ($0.899999 allows submit, $0.900000 halts with capped status).
+ * 3. Monthly Hard Cap ($4.50/month) boundary values:
+ *    ($4.499999 allows submit, $4.500000 halts with capped status).
  * 4. Ledger recording accumulated totals, status='capped', and hard_cap_interrupted=true.
  * 5. Dynamic budget request slicing and pre-submission cutoff integration.
  * 6. Property-based fuzzing oracles (10,000 price evaluations + 2,000 cap evaluations).
@@ -92,7 +92,7 @@ function restoreLedger(): void {
 async function runChallenger1Suite(): Promise<void> {
   console.log('\n================================================================================');
   console.log('⚔️  EMPIRICAL ADVERSARIAL CHALLENGER 1: MILESTONE M3');
-  console.log('   Scope: Budget Governance, Hard Caps ($0.15/$0.90) & Cost Calculations');
+  console.log('   Scope: Budget Governance, Hard Caps ($0.15/$4.50) & Cost Calculations');
   console.log('================================================================================\n');
 
   backupLedger();
@@ -106,20 +106,20 @@ async function runChallenger1Suite(): Promise<void> {
     check(
       'M3.1-SPEC-1',
       'Contract',
-      'Model name is strictly openai/gpt-6-luna:batch',
-      BATCH_MODEL === 'openai/gpt-6-luna:batch'
+      'Model name is strictly openai/gpt-6.2-sol:batch',
+      BATCH_MODEL === 'openai/gpt-6.2-sol:batch'
     );
     check(
       'M3.1-SPEC-2',
       'Contract',
-      'Prompt token price per million is $0.05',
-      PROMPT_TOKEN_PRICE_PER_M === 0.05
+      'Prompt token price per million is $1.00',
+      PROMPT_TOKEN_PRICE_PER_M === 1
     );
     check(
       'M3.1-SPEC-3',
       'Contract',
-      'Completion token price per million is $0.25',
-      COMPLETION_TOKEN_PRICE_PER_M === 0.25
+      'Completion token price per million is $5.00',
+      COMPLETION_TOKEN_PRICE_PER_M === 5
     );
     check(
       'M3.1-SPEC-4',
@@ -130,8 +130,8 @@ async function runChallenger1Suite(): Promise<void> {
     check(
       'M3.1-SPEC-5',
       'Contract',
-      'Monthly Hard Cap is strictly $0.90',
-      MONTHLY_HARD_CAP_USD === 0.90
+      'Monthly Hard Cap is strictly $4.50',
+      MONTHLY_HARD_CAP_USD === 4.5
     );
     check(
       'M3.1-SPEC-6',
@@ -163,86 +163,86 @@ async function runChallenger1Suite(): Promise<void> {
     check(
       'M3.1-COST-2',
       'Cost Calculation',
-      '1,000 prompt tokens = (1000/1e6)*0.05 = $0.000050',
-      calculateBatchCost(1000, 0) === 0.00005
+      '1,000 prompt tokens = (1000/1e6)*1.00 = $0.001000',
+      calculateBatchCost(1000, 0) === 0.001
     );
     check(
       'M3.1-COST-3',
       'Cost Calculation',
-      '1,000 completion tokens = (1000/1e6)*0.25 = $0.000250',
-      calculateBatchCost(0, 1000) === 0.00025
+      '1,000 completion tokens = (1000/1e6)*5.00 = $0.005000',
+      calculateBatchCost(0, 1000) === 0.005
     );
     check(
       'M3.1-COST-4',
       'Cost Calculation',
-      '1,000 prompt + 1,000 completion tokens = $0.000300',
-      calculateBatchCost(1000, 1000) === 0.0003
+      '1,000 prompt + 1,000 completion tokens = $0.006000',
+      calculateBatchCost(1000, 1000) === 0.006
     );
 
     // 2.3 1,000,000 tokens (1M)
     check(
       'M3.1-COST-5',
       'Cost Calculation',
-      '1,000,000 prompt tokens = $0.050000',
-      calculateBatchCost(1_000_000, 0) === 0.05
+      '1,000,000 prompt tokens = $1.000000',
+      calculateBatchCost(1_000_000, 0) === 1
     );
     check(
       'M3.1-COST-6',
       'Cost Calculation',
-      '1,000,000 completion tokens = $0.250000',
-      calculateBatchCost(0, 1_000_000) === 0.25
+      '1,000,000 completion tokens = $5.000000',
+      calculateBatchCost(0, 1_000_000) === 5
     );
     check(
       'M3.1-COST-7',
       'Cost Calculation',
-      '1M prompt + 1M completion tokens = $0.300000',
-      calculateBatchCost(1_000_000, 1_000_000) === 0.3
+      '1M prompt + 1M completion tokens = $6.000000',
+      calculateBatchCost(1_000_000, 1_000_000) === 6
     );
 
-    // 2.4 Fractional micro-costs and microdollar resolution
+    // 2.4 Fractional micro-costs and microdollar resolution (at $1/$5 per 1M)
     check(
       'M3.1-COST-8',
       'Micro Precision',
-      '20 prompt tokens = exactly $0.000001 (1 microdollar resolution)',
-      calculateBatchCost(20, 0) === 0.000001
+      '1 prompt token = exactly $0.000001 (1 microdollar resolution)',
+      calculateBatchCost(1, 0) === 0.000001
     );
     check(
       'M3.1-COST-9',
       'Micro Precision',
-      '4 completion tokens = exactly $0.000001 (1 microdollar resolution)',
-      calculateBatchCost(0, 4) === 0.000001
+      '1 completion token = exactly $0.000005',
+      calculateBatchCost(0, 1) === 0.000005
     );
     check(
       'M3.1-COST-10',
       'Micro Precision',
-      '20 prompt + 4 completion tokens = exactly $0.000002',
-      calculateBatchCost(20, 4) === 0.000002
+      '1 prompt + 1 completion token = exactly $0.000006',
+      calculateBatchCost(1, 1) === 0.000006
     );
     check(
       'M3.1-COST-11',
       'Micro Precision',
-      '10 prompt tokens (half microdollar) rounds to $0.000001',
-      calculateBatchCost(10, 0) === 0.000001
+      'Legacy gpt-6-luna:batch pricing lookup ($0.05/$0.25) remains accurate',
+      calculateBatchCost(1_000_000, 1_000_000, 'openai/gpt-6-luna:batch') === 0.3
     );
     check(
       'M3.1-COST-12',
       'Micro Precision',
-      '1 prompt token (0.00000005) rounds down to $0.000000',
-      calculateBatchCost(1, 0) === 0
+      'DeepSeek V4.1 1017 batch pricing lookup ($0.035/$0.149) remains accurate',
+      calculateBatchCost(1_000_000, 1_000_000, 'deepseek/deepseek-v4.1-flash-1017:batch') === 0.184
     );
 
-    // 2.5 Realistic batch pipeline request sizes
+    // 2.5 Realistic batch pipeline request sizes (GPT-6.2 Sol :batch)
     check(
       'M3.1-COST-13',
       'Pipeline Costing',
-      'Standard Bed Case (1500 prompt, 1000 comp) costs $0.000325',
-      calculateBatchCost(1500, 1000) === 0.000325
+      'Mock Bed Case (2400 prompt, 3100 comp) costs $0.017900',
+      calculateBatchCost(2400, 3100) === 0.0179
     );
     check(
       'M3.1-COST-14',
       'Pipeline Costing',
-      'Standard MCQ Batch (1200 prompt, 1500 comp) costs $0.000435',
-      calculateBatchCost(1200, 1500) === 0.000435
+      'Mock MCQ Batch (2600 prompt, 6200 comp) costs $0.033600',
+      calculateBatchCost(2600, 6200) === 0.0336
     );
 
     // 2.6 Error handling on negative inputs
@@ -276,8 +276,8 @@ async function runChallenger1Suite(): Promise<void> {
     check(
       'M3.1-COST-17',
       'Scale Testing',
-      '50,000,000 prompt + 100,000,000 completion = $2.50 + $25.00 = $27.500000',
-      calculateBatchCost(50_000_000, 100_000_000) === 27.5
+      '50,000,000 prompt + 100,000,000 completion = $50.00 + $500.00 = $550.000000',
+      calculateBatchCost(50_000_000, 100_000_000) === 550
     );
 
     // ------------------------------------------------------------------------
@@ -331,62 +331,61 @@ async function runChallenger1Suite(): Promise<void> {
     );
 
     // ------------------------------------------------------------------------
-    // SECTION 4: MONTHLY HARD CAP ($0.90/MONTH) BOUNDARY TESTING
+    // SECTION 4: MONTHLY HARD CAP ($4.50/MONTH) BOUNDARY TESTING
     // ------------------------------------------------------------------------
-    console.log('\n▶ [Section 4] Monthly Hard Cap ($0.90/month) Boundary Testing');
+    console.log('\n▶ [Section 4] Monthly Hard Cap ($4.50/month) Boundary Testing');
 
-    // Boundary 4.1: $0.899999 + $0.000001 = $0.900000 (ALLOWS SUBMIT)
-    const mBoundaryAllow = evaluateBudgetCapBreach(0.0, 0.899999, 0.000001);
+    // Boundary 4.1: $4.499999 + $0.000001 = $4.500000 (ALLOWS SUBMIT)
+    const mBoundaryAllow = evaluateBudgetCapBreach(0.0, 4.499999, 0.000001);
     check(
       'M3.1-CAPM-1',
       'Monthly Cap Boundary',
-      '$0.899999 monthly + $0.000001 candidate = $0.900000 allows submit',
+      '$4.499999 monthly + $0.000001 candidate = $4.500000 allows submit',
       mBoundaryAllow.canProceed === true && mBoundaryAllow.reason === undefined
     );
 
-    // Boundary 4.2: $0.899999 + $0.000002 = $0.900001 (HALTS with monthly_cap)
-    const mBoundaryHalt = evaluateBudgetCapBreach(0.0, 0.899999, 0.000002);
+    // Boundary 4.2: $4.499999 + $0.000002 = $4.500001 (HALTS with monthly_cap)
+    const mBoundaryHalt = evaluateBudgetCapBreach(0.0, 4.499999, 0.000002);
     check(
       'M3.1-CAPM-2',
       'Monthly Cap Boundary',
-      '$0.899999 monthly + $0.000002 candidate = $0.900001 halts with monthly_cap',
+      '$4.499999 monthly + $0.000002 candidate = $4.500001 halts with monthly_cap',
       mBoundaryHalt.canProceed === false && mBoundaryHalt.reason === 'monthly_cap'
     );
 
-    // Boundary 4.3: $0.900000 + $0.000001 = $0.900001 (HALTS with monthly_cap)
-    const mCeilingHalt = evaluateBudgetCapBreach(0.0, 0.9, 0.000001);
+    // Boundary 4.3: $4.500000 + $0.000001 = $4.500001 (HALTS with monthly_cap)
+    const mCeilingHalt = evaluateBudgetCapBreach(0.0, 4.5, 0.000001);
     check(
       'M3.1-CAPM-3',
       'Monthly Cap Boundary',
-      '$0.900000 ceiling + $0.000001 candidate halts with monthly_cap',
+      '$4.500000 ceiling + $0.000001 candidate halts with monthly_cap',
       mCeilingHalt.canProceed === false && mCeilingHalt.reason === 'monthly_cap'
     );
 
-    // Boundary 4.4: Pre-existing overage $0.900001 halts immediately
-    const mOverHalt = evaluateBudgetCapBreach(0.0, 0.900001, 0.0);
+    // Boundary 4.4: Pre-existing overage $4.500001 halts immediately
+    const mOverHalt = evaluateBudgetCapBreach(0.0, 4.500001, 0.0);
     check(
       'M3.1-CAPM-4',
       'Monthly Cap Boundary',
-      'Pre-existing overage $0.900001 monthly halts immediately',
+      'Pre-existing overage $4.500001 monthly halts immediately',
       mOverHalt.canProceed === false && mOverHalt.reason === 'monthly_cap'
     );
 
     // Boundary 4.5: Partial monthly allowance with daily compliance
-    // Daily $0.05 (allowed <= 0.15), Monthly $0.85 + $0.05 = $0.90 (ALLOWS SUBMIT)
-    const mPartialAllow = evaluateBudgetCapBreach(0.0, 0.85, 0.05);
+    const mPartialAllow = evaluateBudgetCapBreach(0.0, 4.45, 0.05);
     check(
       'M3.1-CAPM-5',
       'Monthly Cap Boundary',
-      'Monthly $0.85 + candidate $0.050000 = $0.900000 allows submit',
+      'Monthly $4.45 + candidate $0.050000 = $4.500000 allows submit',
       mPartialAllow.canProceed === true
     );
 
-    // Boundary 4.6: Partial monthly breach: $0.85 + $0.050001 = $0.900001 (HALTS with monthly_cap)
-    const mPartialHalt = evaluateBudgetCapBreach(0.0, 0.85, 0.050001);
+    // Boundary 4.6: Partial monthly breach: $4.45 + $0.050001 = $4.500001 (HALTS with monthly_cap)
+    const mPartialHalt = evaluateBudgetCapBreach(0.0, 4.45, 0.050001);
     check(
       'M3.1-CAPM-6',
       'Monthly Cap Boundary',
-      'Monthly $0.85 + candidate $0.050001 = $0.900001 halts with monthly_cap',
+      'Monthly $4.45 + candidate $0.050001 = $4.500001 halts with monthly_cap',
       mPartialHalt.canProceed === false && mPartialHalt.reason === 'monthly_cap'
     );
 
@@ -553,24 +552,24 @@ async function runChallenger1Suite(): Promise<void> {
       latestCappedRecord.hard_cap_interrupted === true && latestCappedRecord.status === 'capped'
     );
 
-    // Test 6.2: Dynamic Slicing: When remaining daily budget is $0.000400
-    // (dailyAccumulated = 0.149600)
-    // Bed case cost = $0.000325 (fits!)
-    // 2nd Bed case = $0.000325 + $0.000325 = $0.000650 (does not fit, sliced!)
+    // Test 6.2: Dynamic Slicing: When remaining daily budget is $0.025000
+    // (dailyAccumulated = 0.125000)
+    // Mock Bed case cost (2400 in, 3100 out @ $1/$5) = $0.017900 (fits!)
+    // Next MCQ pack ($0.033600) or 2nd Bed case ($0.017900) does not fit -> sliced to 1 item!
     const nearCapLedgerState: BatchLedgerRow[] = [
       {
         batch_id: 'batch_near_cap_1',
         submission_timestamp: new Date().toISOString(),
         completion_timestamp: new Date().toISOString(),
         model: BATCH_MODEL,
-        prompt_tokens: 2_992_000,
+        prompt_tokens: 125_000,
         completion_tokens: 0,
-        cost_usd: 0.1496,
-        daily_accumulated_usd: 0.1496,
-        monthly_accumulated_usd: 0.1496,
+        cost_usd: 0.125,
+        daily_accumulated_usd: 0.125,
+        monthly_accumulated_usd: 0.125,
         hard_cap_interrupted: false,
-        items_requested: 50,
-        items_ingested: 50,
+        items_requested: 5,
+        items_ingested: 5,
         items_failed: 0,
         status: 'completed',
       },
@@ -584,7 +583,7 @@ async function runChallenger1Suite(): Promise<void> {
     check(
       'M3.1-PIPE-2',
       'Dynamic Slicing',
-      'Pipeline dynamically slices requests to fit exactly 1 item within $0.000400 headroom',
+      'Pipeline dynamically slices requests to fit exactly 1 item within $0.025000 headroom',
       submittedRecord.items_requested === 1 && submittedRecord.status === 'submitted'
     );
 
@@ -610,7 +609,7 @@ async function runChallenger1Suite(): Promise<void> {
       const calculated = calculateBatchCost(p, c);
 
       // Independent high precision oracle
-      const expected = Number(((p / 1e6) * 0.05 + (c / 1e6) * 0.25).toFixed(6));
+      const expected = Number(((p / 1e6) * 1.0 + (c / 1e6) * 5.0).toFixed(6));
       if (Math.abs(calculated - expected) > 1e-6) {
         mathFuzzFails++;
       }
@@ -628,7 +627,7 @@ async function runChallenger1Suite(): Promise<void> {
     const invTrials = 2000;
     for (let i = 0; i < invTrials; i++) {
       const d = Math.round(Math.random() * 0.16 * 1e6) / 1e6;
-      const m = Math.round(Math.random() * 0.95 * 1e6) / 1e6;
+      const m = Math.round(Math.random() * 4.6 * 1e6) / 1e6;
       const c = Math.round(Math.random() * 0.02 * 1e6) / 1e6;
 
       const fullRes = evaluateBudgetCapBreach(d, m, c);

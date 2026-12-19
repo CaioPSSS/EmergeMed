@@ -1,10 +1,10 @@
 /**
  * OpenRouter Batch API Client & Budget Ledger Service
- * Supports model openai/gpt-6-luna:batch ($0.05/1M prompt, $0.25/1M completion)
- * Enforces Hard Budget Caps ($0.15/day, $0.90/month) ONLY on nightly asynchronous
- * clinical case / MCQ generation ('nightly_generation').
+ * - Evaluations & Nightly Generation: openai/gpt-6.2-sol:batch ($1.00/1M prompt, $5.00/1M completion)
+ * - Preceptorship Synthesis / Lesson: deepseek/deepseek-v4.1-flash-1017:batch ($0.035/1M prompt, $0.149/1M completion)
+ * Enforces Smooth Gradual Regeneration Hard Budget Caps ($0.15/day, $4.50/month)
+ * ONLY on nightly asynchronous clinical case / MCQ generation ('nightly_generation').
  * Plantão batch corrections ('plantao_correction') are exempt from budget caps.
- * Requirements R4 and R5
  */
 
 import { SupabaseClient } from '@supabase/supabase-js';
@@ -17,19 +17,29 @@ import { fixMojibake } from '@/lib/text-sanitizer';
 // 1. CONSTANTS & SPECIFICATIONS
 // ============================================================================
 
-export const BATCH_MODEL = 'openai/gpt-6-luna:batch';
-export const BATCH_SUBMISSION_MODEL = 'openai/gpt-6-luna';
+export const BATCH_MODEL = 'openai/gpt-6.2-sol:batch';
+export const BATCH_SUBMISSION_MODEL = 'openai/gpt-6.2-sol';
+export const FEEDBACK_BATCH_MODEL = 'deepseek/deepseek-v4.1-flash-1017:batch';
+export const FEEDBACK_BATCH_SUBMISSION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 export const BATCH_DEFAULT_ENDPOINT = '/v1/chat/completions';
-export const PROMPT_TOKEN_PRICE_PER_M = 0.05;
-export const COMPLETION_TOKEN_PRICE_PER_M = 0.25;
+export const PROMPT_TOKEN_PRICE_PER_M = 1.00;
+export const COMPLETION_TOKEN_PRICE_PER_M = 5.00;
+
+export const MODEL_BATCH_PRICING_PER_M: Record<string, { prompt: number; completion: number }> = {
+  'openai/gpt-6.2-sol': { prompt: 1.00, completion: 5.00 },
+  'openai/gpt-6.1-terra': { prompt: 0.50, completion: 2.50 },
+  'openai/gpt-6-luna': { prompt: 0.05, completion: 0.25 },
+  'deepseek/deepseek-v4.1-flash-1017': { prompt: 0.035, completion: 0.149 },
+  'deepseek/deepseek-v4.1-flash': { prompt: 0.05, completion: 0.15 },
+};
 
 export const DAILY_HARD_CAP_USD = 0.15;
-export const MONTHLY_HARD_CAP_USD = 0.90;
+export const MONTHLY_HARD_CAP_USD = 4.50;
 
 export const MAX_BEDS_PER_CHAPTER = 6;
 export const MAX_MCQS_PER_CHAPTER = 20;
-export const PENDING_RESERVATION_PROMPT_TOKENS_PER_ITEM = 1200;
-export const PENDING_RESERVATION_COMPLETION_TOKENS_PER_ITEM = 1500;
+export const PENDING_RESERVATION_PROMPT_TOKENS_PER_ITEM = 14000;
+export const PENDING_RESERVATION_COMPLETION_TOKENS_PER_ITEM = 3200;
 export const PENDING_RESERVATION_USD_PER_ITEM = Number(
   calculateBatchCost(
     PENDING_RESERVATION_PROMPT_TOKENS_PER_ITEM,
@@ -84,6 +94,7 @@ export interface BatchRequestItem {
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     temperature?: number;
     max_tokens?: number;
+    reasoning?: { effort: 'low' | 'medium' | 'high' | string };
     response_format?: { type: 'json_object' };
   };
 }
@@ -97,6 +108,7 @@ export interface OpenRouterBatchSubmitPayload {
       messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
       temperature?: number;
       max_tokens?: number;
+      reasoning?: { effort: 'low' | 'medium' | 'high' | string };
       response_format?: { type: 'json_object' };
     };
   }>;
@@ -160,20 +172,29 @@ export interface BatchStatusResponse {
 // ============================================================================
 
 /**
- * Calculates batch cost strictly based on prompt and completion token counts:
- * cost_usd = (prompt_tokens / 1e6) * 0.05 + (completion_tokens / 1e6) * 0.25
+ * Calculates batch cost based on prompt/completion token counts and model pricing.
+ * Defaults to BATCH_MODEL (openai/gpt-6.2-sol:batch — $1.00/1M in, $5.00/1M out).
  */
-export function calculateBatchCost(promptTokens: number, completionTokens: number): number {
+export function calculateBatchCost(
+  promptTokens: number,
+  completionTokens: number,
+  model: string = BATCH_MODEL
+): number {
   if (promptTokens < 0 || completionTokens < 0) {
     throw new Error('Token counts cannot be negative');
   }
-  const promptCost = (promptTokens / 1_000_000) * PROMPT_TOKEN_PRICE_PER_M;
-  const completionCost = (completionTokens / 1_000_000) * COMPLETION_TOKEN_PRICE_PER_M;
+  const baseSlug = String(model || BATCH_MODEL).trim().replace(/:batch$/i, '');
+  const pricing = MODEL_BATCH_PRICING_PER_M[baseSlug] || {
+    prompt: PROMPT_TOKEN_PRICE_PER_M,
+    completion: COMPLETION_TOKEN_PRICE_PER_M,
+  };
+  const promptCost = (promptTokens / 1_000_000) * pricing.prompt;
+  const completionCost = (completionTokens / 1_000_000) * pricing.completion;
   return Number((promptCost + completionCost).toFixed(6));
 }
 
 /**
- * Evaluates whether candidate cost would breach daily ($0.15) or monthly ($0.90) hard cap.
+ * Evaluates whether candidate cost would breach daily ($0.15) or monthly ($4.50) hard cap.
  * NOTE: Applied ONLY to nightly asynchronous case/question generation ('nightly_generation').
  * Plantão batch corrections ('plantao_correction') are exempt from cost caps.
  */
@@ -272,7 +293,8 @@ const MOCK_BATCH_CACHE = new Map<string, BatchRequestItem[]>();
 export async function submitOpenRouterBatch(
   requests: BatchRequestItem[],
   apiKey?: string,
-  isMock: boolean = false
+  isMock: boolean = false,
+  batchModel: string = BATCH_MODEL
 ): Promise<BatchSubmissionResponse> {
   if (!requests || requests.length === 0) {
     throw new Error('Batch requests payload cannot be empty');
@@ -285,13 +307,13 @@ export async function submitOpenRouterBatch(
       id: mockBatchId,
       status: 'submitted',
       created_at: new Date().toISOString(),
-      model: BATCH_MODEL,
+      model: batchModel,
       total_requests: requests.length,
     };
   }
 
   const cleanKey = sanitizeApiKey(apiKey, isMock);
-  const payload = buildBatchSubmitPayload(requests);
+  const payload = buildBatchSubmitPayload(requests, batchModel);
 
   const response = await fetch(OPENROUTER_BATCH_ENDPOINT, {
     method: 'POST',
@@ -323,7 +345,7 @@ export async function submitOpenRouterBatch(
     id: data.id,
     status: data.status || 'submitted',
     created_at: createdAtIso,
-    model: BATCH_MODEL,
+    model: batchModel,
     total_requests: requests.length,
   };
 }
@@ -530,6 +552,7 @@ export function readLocalLedger(): BatchLedgerRow[] {
 
 export function writeLocalLedger(rows: BatchLedgerRow[]): void {
   try {
+    if (process.env.VERCEL) return;
     ensureLocalLedgerDir();
     fs.writeFileSync(LOCAL_LEDGER_FILE, JSON.stringify(rows, null, 2), 'utf8');
   } catch (err) {
@@ -584,7 +607,7 @@ export async function fetchAccumulatedBudget(
           // Ignore synthetic mock records if they were ever persisted to Supabase
           if (row.batch_id && String(row.batch_id).startsWith('batch_mock_')) continue;
 
-          const cost = Number(row.cost_usd) || 0;
+          const cost = row.status === 'submitted' ? 0 : (Number(row.cost_usd) || 0);
           const status = String(row.status || '');
           const pendingReservation = status === 'submitted'
             ? estimatePendingBatchReservationUsd(Number(row.items_requested) || 0)
@@ -631,7 +654,7 @@ export async function fetchAccumulatedBudget(
       row.batch_kind === 'plantao_correction' ? 'plantao_correction' : 'nightly_generation';
     if (rowKind !== batchKind) continue;
 
-    const cost = Number(row.cost_usd) || 0;
+    const cost = row.status === 'submitted' ? 0 : (Number(row.cost_usd) || 0);
     const pendingReservation = row.status === 'submitted'
       ? estimatePendingBatchReservationUsd(Number(row.items_requested) || 0)
       : 0;
@@ -945,14 +968,15 @@ export function createBedEvaluationBatchItem({
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.3,
+      reasoning: { effort: 'medium' },
+      max_tokens: 8000,
       response_format: { type: 'json_object' },
     },
   };
 }
 
 /**
- * Builds a standardized BatchRequestItem for shift preceptorship feedback.
+ * Builds a standardized BatchRequestItem for shift preceptorship synthesis (DeepSeek V4.1 1017).
  */
 export function createFeedbackBatchItem({
   testId,
@@ -974,12 +998,14 @@ export function createFeedbackBatchItem({
     method: 'POST',
     url: '/v1/chat/completions',
     body: {
-      model: BATCH_MODEL,
+      model: FEEDBACK_BATCH_MODEL,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.4,
+      reasoning: { effort: 'medium' },
+      max_tokens: 10000,
     },
   };
 }
@@ -1094,11 +1120,14 @@ export async function dispatchPlantaoFeedbackBatch({
         .map(
           (item: any, idx: number) => `
 --- QUESTÃO / LEITO ${idx + 1}: ${item.questionTitle || `Item ${idx + 1}`} ---
-- Pontuação / Veredito: ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
+- Pontuação / Veredito (Autoritativo — Avaliador Sênior GPT-6.2 Sol): ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
 - Caso Clínico Completo: ${item.vignette || ''}
 - Resposta do Médico: "${item.userAnswer || ''}"
 ${item.idealAnswer ? `- Gabarito Esperado: "${item.idealAnswer}"` : ''}
 ${item.strengths && item.strengths.length > 0 ? `- Pontos Fortes Notados: ${item.strengths.join('; ')}` : ''}
+${item.improvements && item.improvements.length > 0 ? `- Pontos de Melhoria Decididos: ${item.improvements.join('; ')}` : ''}
+${item.errorTags && item.errorTags.length > 0 ? `- Error Tags: ${item.errorTags.map((t: any) => (typeof t === 'string' ? t : `[${t.severity}/${t.competency}] ${t.description}`)).join('; ')}` : ''}
+${item.detailedFeedback ? `- Análise Técnica do Avaliador Sênior: ${item.detailedFeedback}` : ''}
 `
         )
         .join('\n');
@@ -1108,12 +1137,26 @@ ${item.strengths && item.strengths.length > 0 ? `- Pontos Fortes Notados: ${item
       summaryText = questions
         .map((q: any, idx: number) => {
           const res = currentEvaluations[q.id];
+          const ev = res?.evaluation || {};
+          const errorTagsStr = Array.isArray(ev.errorTags) && ev.errorTags.length > 0
+            ? ev.errorTags.map((t: any) => (typeof t === 'string' ? t : `[${t.severity}/${t.competency}] ${t.description}`)).join('; ')
+            : '';
+          const impStr = Array.isArray(ev.improvements) && ev.improvements.length > 0
+            ? ev.improvements.join('; ')
+            : '';
+          const verifStr = Array.isArray(ev.verification?.items) && ev.verification.items.length > 0
+            ? ev.verification.items.map((v: any) => `${v.item}: ${v.status}${v.rationale ? ` (${v.rationale})` : ''}`).join('; ')
+            : '';
           return `
 --- QUESTÃO ${idx + 1} (${q.type}): ${q.chapterTitle || ''} ---
-- Pontuação: ${res?.score ?? 'N/A'}/10
+- Pontuação / Veredito (Autoritativo — GPT-6.2 Sol): ${res?.score ?? 'N/A'}/10 ${ev.verdict ? `(${ev.verdict})` : ''}
 - Caso Clínico: ${q.vignette || ''}
 - Resposta: ${typeof res?.userPrescription === 'string' ? res.userPrescription : JSON.stringify(targetRecord.answers?.[q.id] || '')}
-- Feedback: ${res?.evaluation?.detailedFeedback || ''}
+${ev.idealPrescription ? `- Conduta de Referência: ${ev.idealPrescription}` : ''}
+${impStr ? `- Pontos de Melhoria Decididos: ${impStr}` : ''}
+${errorTagsStr ? `- Error Tags: ${errorTagsStr}` : ''}
+${ev.detailedFeedback ? `- Análise Técnica do Avaliador Sênior: ${ev.detailedFeedback}` : ''}
+${verifStr ? `- Verificação Web (Disputas): ${verifStr}` : ''}
 `;
         })
         .join('\n');
@@ -1182,14 +1225,13 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
           resolvedApiKey.startsWith('mock') ||
           process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-    // 9. Submit batch
-    const submission = await submitOpenRouterBatch(batchRequests, resolvedApiKey, isMock);
+    // 9. Submit synthesis batch using DeepSeek V4.1 Flash 1017 anchored on GPT-6.2 Sol verdicts
+    const submission = await submitOpenRouterBatch(batchRequests, resolvedApiKey, isMock, FEEDBACK_BATCH_MODEL);
 
     // 10. Accounting & Ledger
     const { dailyAccumulated, monthlyAccumulated } = await fetchAccumulatedBudget(supabase, 'plantao_correction');
-    const estPromptTokens = 3000;
-    const estCompletionTokens = 2000;
-    const estimatedCost = calculateBatchCost(estPromptTokens, estCompletionTokens);
+    const estPromptTokens = 51000;
+    const estCompletionTokens = 3000;
     const nowIso = new Date().toISOString();
 
     await insertBatchLedgerRecord(
@@ -1197,12 +1239,12 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
         batch_id: submission.id,
         batch_kind: 'plantao_correction',
         submission_timestamp: nowIso,
-        model: BATCH_MODEL,
+        model: FEEDBACK_BATCH_MODEL,
         prompt_tokens: estPromptTokens,
         completion_tokens: estCompletionTokens,
-        cost_usd: estimatedCost,
-        daily_accumulated_usd: Number((dailyAccumulated + estimatedCost).toFixed(6)),
-        monthly_accumulated_usd: Number((monthlyAccumulated + estimatedCost).toFixed(6)),
+        cost_usd: 0,
+        daily_accumulated_usd: Number(dailyAccumulated.toFixed(6)),
+        monthly_accumulated_usd: Number(monthlyAccumulated.toFixed(6)),
         hard_cap_interrupted: false,
         items_requested: 1,
         items_ingested: 0,

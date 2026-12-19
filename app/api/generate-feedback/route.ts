@@ -17,13 +17,18 @@ export async function POST(request: Request) {
       testId: string;
       overallScore: number;
       evaluationsSummary: {
+        questionId?: number;
         questionTitle: string;
         vignette: string;
         userAnswer: string;
         score: number;
         verdict?: string;
         strengths?: string[];
+        improvements?: string[];
+        detailedFeedback?: string;
         idealAnswer?: string;
+        errorTags?: Array<{ competency: string; severity: string; description: string }>;
+        verificationSummary?: string;
       }[];
     };
 
@@ -39,16 +44,21 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    // Route to specialized CLINICAL_FEEDBACK profile: deepseek/deepseek-v4.1-flash (champion in health/preceptorship)
-    const feedbackModel = 'deepseek/deepseek-v4.1-flash';
-    const fallbackModel = settings?.question_model || 'openai/gpt-6-luna';
+    // Route to specialized CLINICAL_FEEDBACK profile: deepseek/deepseek-v4.1-flash-1017 (sintese didatica ancorada no julgamento do GPT-6.2 Sol)
+    const feedbackModel = 'deepseek/deepseek-v4.1-flash-1017';
+    const fallbackModel = 'deepseek/deepseek-v4.1-flash';
 
     // 2. Fetch test record to get chapter_ids for book reference text and test mode
-    const { data: testRecord } = await supabase
+    const { data: testRecord, error: testFetchErr } = await supabase
       .from('tests')
       .select('results, chapter_ids, mode')
       .eq('id', testId)
+      .eq('user_id', user.id)
       .single();
+
+    if (testFetchErr || !testRecord) {
+      return NextResponse.json({ error: 'Avaliação não encontrada.' }, { status: 404 });
+    }
 
     const chapterTexts: Record<number, string> = {};
     if (testRecord?.chapter_ids && testRecord.chapter_ids.length > 0) {
@@ -66,6 +76,27 @@ export async function POST(request: Request) {
 
     const hasBookContext = Object.keys(chapterTexts).length > 0;
 
+    // Enrich summary items with GPT-6.2 Sol authoritative verdicts/errorTags/detailedFeedback stored in testRecord.results
+    const storedResults: Record<string, any> = testRecord?.results || {};
+    const enrichedSummary = (evaluationsSummary || []).map((item, idx) => {
+      const qIdKey = item.questionId !== undefined ? String(item.questionId) : String(idx + 1);
+      const res = storedResults[qIdKey];
+      const ev = res?.evaluation || {};
+      const verifStr =
+        Array.isArray(ev.verification?.items) && ev.verification.items.length > 0
+          ? ev.verification.items
+              .map((v: any) => `${v.item}: ${v.status}${v.rationale ? ` (${v.rationale})` : ''}`)
+              .join('; ')
+          : undefined;
+      return {
+        ...item,
+        improvements: item.improvements || (Array.isArray(ev.improvements) ? ev.improvements : undefined),
+        detailedFeedback: item.detailedFeedback || ev.detailedFeedback || undefined,
+        errorTags: item.errorTags || (Array.isArray(ev.errorTags) ? ev.errorTags : undefined),
+        verificationSummary: item.verificationSummary || verifStr,
+      };
+    });
+
     // 3. Generate general feedback markdown via AI with full chapter texts and mode context
     // Conforme instrução do usuário: apenas usar busca web se for estritamente necessário (ausência do texto do livro)
     const generalFeedback = await generateGeneralFeedbackWithAI({
@@ -73,8 +104,8 @@ export async function POST(request: Request) {
       model: feedbackModel,
       fallbackModel,
       overallScore,
-      totalQuestions: evaluationsSummary ? evaluationsSummary.length : 0,
-      evaluationsSummary: evaluationsSummary || [],
+      totalQuestions: enrichedSummary.length,
+      evaluationsSummary: enrichedSummary,
       chapterTexts,
       mode: (testRecord?.mode as 'simulado' | 'plantao') || 'simulado',
       enableWebSearch: !hasBookContext,
@@ -88,7 +119,8 @@ export async function POST(request: Request) {
     await supabase
       .from('tests')
       .update({ results: updatedResults })
-      .eq('id', testId);
+      .eq('id', testId)
+      .eq('user_id', user.id);
 
     return NextResponse.json({ generalFeedback });
   } catch (error: any) {

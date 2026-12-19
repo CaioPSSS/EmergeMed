@@ -255,7 +255,8 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p: any) => p.id))}`;
             { role: 'system', content: SYSTEM_PROMPT_BED_SEQUENCE_EVALUATOR },
             { role: 'user', content: userPrompt },
           ],
-          temperature: 0.3,
+          reasoning: { effort: 'medium' },
+          max_tokens: 8000,
           response_format: { type: 'json_object' },
         },
       });
@@ -266,10 +267,10 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p: any) => p.id))}`;
     }
 
     // 5. Accounting estimate for ledger (NOTE: Plantão batch corrections are EXEMPT from hard budget caps;
-    // the $0.15/day and $0.90/month limits apply exclusively to nightly asynchronous clinical case generation).
+    // the $0.15/day and $4.50/month limits apply exclusively to nightly asynchronous clinical case generation).
     const { dailyAccumulated, monthlyAccumulated } = await fetchAccumulatedBudget(supabase, 'plantao_correction');
-    const estPromptTokens = batchRequests.length * 3500;
-    const estCompletionTokens = batchRequests.length * 1500;
+    const estPromptTokens = batchRequests.length * 14500;
+    const estCompletionTokens = batchRequests.length * 2500;
     const estimatedCost = calculateBatchCost(estPromptTokens, estCompletionTokens);
 
     // 6. Check user settings & API key (supports mock/demo mode)
@@ -295,9 +296,9 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p: any) => p.id))}`;
         model: BATCH_MODEL,
         prompt_tokens: estPromptTokens,
         completion_tokens: estCompletionTokens,
-        cost_usd: estimatedCost,
-        daily_accumulated_usd: Number((dailyAccumulated + estimatedCost).toFixed(6)),
-        monthly_accumulated_usd: Number((monthlyAccumulated + estimatedCost).toFixed(6)),
+        cost_usd: 0,
+        daily_accumulated_usd: Number(dailyAccumulated.toFixed(6)),
+        monthly_accumulated_usd: Number(monthlyAccumulated.toFixed(6)),
         hard_cap_interrupted: false,
         items_requested: batchRequests.length,
         items_ingested: 0,

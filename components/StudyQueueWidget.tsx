@@ -212,8 +212,10 @@ export function StudyQueueWidget({
           ...fsrsUpdate,
         });
 
-        // 4. Award XP & Gamification
-        await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+        // 4. Award XP & Gamification (only on first read)
+        if (!hasReadBefore) {
+          await recordActivityAndAwardXP(supabase, user.id, { type: 'first_read' });
+        }
 
         // 5. Update queue item status
         const updatedQueue = await setQueueItemCompleted(supabase, user.id, chapter.id, true);
@@ -1081,7 +1083,7 @@ export function StudyQueueWidget({
           onMarkRead={async (capId) => {
             const cap = chaptersList.find((c) => c.id === capId);
             const item = queueItems.find((i) => i.chapter_id === capId);
-            if (cap && item) {
+            if (cap && item && !item.completed) {
               await handleToggleStudy(cap, item);
             }
           }}

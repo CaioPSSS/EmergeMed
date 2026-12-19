@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { CHAPTERS_DATA } from '@/lib/chapters-data';
+import { CHAPTERS_DATA, Chapter } from '@/lib/chapters-data';
+import { getUnifiedChapters } from '@/lib/chapters-service';
 import {
   History,
   Award,
@@ -23,6 +24,7 @@ export default function HistoricoPage() {
   const supabase = createClient();
 
   const [tests, setTests] = useState<any[]>([]);
+  const [chaptersList, setChaptersList] = useState<Chapter[]>(CHAPTERS_DATA);
   const [loading, setLoading] = useState<boolean>(true);
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'simulado' | 'plantao'>('all');
@@ -33,14 +35,20 @@ export default function HistoricoPage() {
       const { data: { user } } = await supabase.auth.getUser();
 
       if (user) {
-        const { data } = await supabase
-          .from('tests')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false });
+        const [{ data }, unifiedCaps] = await Promise.all([
+          supabase
+            .from('tests')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false }),
+          getUnifiedChapters(supabase, user.id),
+        ]);
 
         if (data) {
           setTests(data);
+        }
+        if (unifiedCaps) {
+          setChaptersList(unifiedCaps);
         }
       }
       setLoading(false);
@@ -200,7 +208,7 @@ export default function HistoricoPage() {
                 : 'Recente';
               const chapterCount = t.chapter_ids ? t.chapter_ids.length : 0;
               const badgeStyle = getScoreBadge(Number(t.score) || 0);
-              const firstCap = CHAPTERS_DATA.find((c) => c.id === t.chapter_ids?.[0]);
+              const firstCap = chaptersList.find((c) => c.id === t.chapter_ids?.[0]);
 
               const cardBorder = isPlantao
                 ? isCompleted ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(249, 115, 22, 0.4)'

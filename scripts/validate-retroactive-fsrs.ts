@@ -90,8 +90,8 @@ async function runValidation() {
   const testsCsvPath = path.join(validationDir, 'tests_rows.csv');
 
   if (!fs.existsSync(statsCsvPath) || !fs.existsSync(testsCsvPath)) {
-    console.error(`ERROR: Validation files not found in ${validationDir}`);
-    process.exit(1);
+    console.warn(`WARN: Local validation CSV files not found in ${validationDir}. Skipping retroactive CSV validation.`);
+    return;
   }
 
   console.log(`Loading real dataset:`);

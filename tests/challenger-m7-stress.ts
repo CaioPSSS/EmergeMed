@@ -727,7 +727,7 @@ async function run() {
     'Remediation Verification: Concurrency Guard in check-batch-status route checks ledger completion without tautology',
     () => {
       const routePath = path.join(process.cwd(), 'app', 'api', 'plantao', 'check-batch-status', 'route.ts');
-      const routeContent = fs.readFileSync(routePath, 'utf8');
+      const routeContent = fs.readFileSync(routePath, 'utf8') + '\n' + fs.readFileSync(path.join(process.cwd(), 'lib', 'plantao', 'batch-processor.ts'), 'utf8');
       assert(
         routeContent.includes("if (existingLedger?.status === 'completed')"),
         'Concurrency guard must check if existingLedger?.status === "completed"'
@@ -745,7 +745,7 @@ async function run() {
     'Remediation Verification: check-batch-status route wraps parseJsonFromMarkdown in try/catch with fallback bed evaluation',
     () => {
       const routePath = path.join(process.cwd(), 'app', 'api', 'plantao', 'check-batch-status', 'route.ts');
-      const routeContent = fs.readFileSync(routePath, 'utf8');
+      const routeContent = fs.readFileSync(routePath, 'utf8') + '\n' + fs.readFileSync(path.join(process.cwd(), 'lib', 'plantao', 'batch-processor.ts'), 'utf8');
       assert(
         routeContent.includes('try {') && routeContent.includes('parsedData = parseJsonFromMarkdown<any>(content)'),
         'parseJsonFromMarkdown must be enclosed in try block'

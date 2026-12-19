@@ -31,8 +31,9 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    const model = settings?.question_model || 'openai/gpt-4o-mini';
-    const fallbackModel = settings?.fallback_model || 'google/gemini-2.5-flash';
+    // Dedicated fast extraction models so custom chapter parsing never burns GPT-6.2 Sol output tokens
+    const model = 'xiaomi/mimo-v2.6-flash';
+    const fallbackModel = 'deepseek/deepseek-v4.1-flash-1017';
 
     const analysis = await analyzeCustomChapterWithAI({
       apiKey,

@@ -294,60 +294,81 @@ export class SupabaseMCQQueueRepository implements MCQQueueRepository {
     chapterId: string | number,
     answers: { questionId: string; isCorrect: boolean }[]
   ): Promise<void> {
+    if (!answers || answers.length === 0) return;
     const cidStr = String(chapterId);
     const nowIso = new Date().toISOString();
+    const questionIds = Array.from(new Set(answers.map((a) => a.questionId).filter(Boolean)));
+    if (questionIds.length === 0) return;
 
-    for (const ans of answers) {
-      // 1. Fetch current history for (user_id, question_id)
-      const { data: existing } = await this.client
-        .from('user_question_history')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('question_id', ans.questionId)
-        .maybeSingle();
+    // 1. Batch fetch current history for (user_id, question_id IN (...))
+    const { data: existingRows } = await this.client
+      .from('user_question_history')
+      .select('question_id, times_answered, times_correct')
+      .eq('user_id', userId)
+      .in('question_id', questionIds);
 
-      const timesAnswered = (existing?.times_answered || 0) + 1;
-      const timesCorrect = (existing?.times_correct || 0) + (ans.isCorrect ? 1 : 0);
+    const existingMap = new Map<string, { times_answered: number; times_correct: number }>();
+    (existingRows || []).forEach((r: any) => {
+      existingMap.set(r.question_id, {
+        times_answered: r.times_answered || 0,
+        times_correct: r.times_correct || 0,
+      });
+    });
 
-      await this.client
-        .from('user_question_history')
-        .upsert(
-          {
-            user_id: userId,
-            question_id: ans.questionId,
-            chapter_id: cidStr,
-            last_is_correct: ans.isCorrect,
-            times_answered: timesAnswered,
-            times_correct: timesCorrect,
-            last_answered_at: nowIso,
-          },
-          { onConflict: 'user_id,question_id' }
-        );
+    const historyUpserts = answers.map((ans) => {
+      const prev = existingMap.get(ans.questionId);
+      const timesAnswered = (prev?.times_answered || 0) + 1;
+      const timesCorrect = (prev?.times_correct || 0) + (ans.isCorrect ? 1 : 0);
+      existingMap.set(ans.questionId, { times_answered: timesAnswered, times_correct: timesCorrect });
+      return {
+        user_id: userId,
+        question_id: ans.questionId,
+        chapter_id: cidStr,
+        last_is_correct: ans.isCorrect,
+        times_answered: timesAnswered,
+        times_correct: timesCorrect,
+        last_answered_at: nowIso,
+      };
+    });
 
-      // 2. Increment stats in question_bank
-      const { data: qb } = await this.client
-        .from('question_bank')
-        .select('times_shown, times_correct, times_incorrect')
-        .eq('id', ans.questionId)
-        .maybeSingle();
+    await this.client
+      .from('user_question_history')
+      .upsert(historyUpserts, { onConflict: 'user_id,question_id' });
 
-      if (qb) {
-        const shown = (qb.times_shown || 0) + 1;
-        const correct = (qb.times_correct || 0) + (ans.isCorrect ? 1 : 0);
-        const incorrect = (qb.times_incorrect || 0) + (ans.isCorrect ? 0 : 1);
-        const avgScore = Number(((correct / shown) * 10).toFixed(2));
+    // 2. Batch fetch stats in question_bank and update concurrently
+    const { data: qbRows } = await this.client
+      .from('question_bank')
+      .select('id, times_shown, times_correct, times_incorrect')
+      .in('id', questionIds);
 
-        await this.client
-          .from('question_bank')
-          .update({
-            times_shown: shown,
-            times_correct: correct,
-            times_incorrect: incorrect,
-            avg_score: avgScore,
-            updated_at: nowIso,
-          })
-          .eq('id', ans.questionId);
-      }
+    if (qbRows && qbRows.length > 0) {
+      const qbMap = new Map<string, any>();
+      qbRows.forEach((row: any) => qbMap.set(row.id, row));
+
+      await Promise.allSettled(
+        answers.map(async (ans) => {
+          const qb = qbMap.get(ans.questionId);
+          if (!qb) return;
+          const shown = (qb.times_shown || 0) + 1;
+          const correct = (qb.times_correct || 0) + (ans.isCorrect ? 1 : 0);
+          const incorrect = (qb.times_incorrect || 0) + (ans.isCorrect ? 0 : 1);
+          const avgScore = Number(((correct / shown) * 10).toFixed(2));
+          qb.times_shown = shown;
+          qb.times_correct = correct;
+          qb.times_incorrect = incorrect;
+
+          await this.client
+            .from('question_bank')
+            .update({
+              times_shown: shown,
+              times_correct: correct,
+              times_incorrect: incorrect,
+              avg_score: avgScore,
+              updated_at: nowIso,
+            })
+            .eq('id', ans.questionId);
+        })
+      );
     }
   }
 }
@@ -457,6 +478,13 @@ export async function selectMCQsWithAntiRepetition(
       }
     }
 
+    // Prioritize regenerated 20th-edition GPT-6.2 Sol questions inside unseen pools
+    unseen.sort((a, b) => {
+      const ra = a.source === 'gpt-6.2-sol-20ed' ? 0 : 1;
+      const rb = b.source === 'gpt-6.2-sol-20ed' ? 0 : 1;
+      return ra - rb;
+    });
+
     // Balance unseen across subformats (round-robin / alternating)
     const unseenCaseConduct = unseen.filter((q) => q.question_subformat === 'case_conduct');
     const unseenDirectContent = unseen.filter((q) => q.question_subformat === 'direct_content');
@@ -560,8 +588,8 @@ export async function selectMCQsWithAntiRepetition(
       // Production AI generation via generateQuestionsWithAI
       try {
         const apiKey = options.userSettings?.apiKey || process.env.OPENROUTER_API_KEY;
-        const model = options.userSettings?.questionModel || 'openai/gpt-6-luna';
-        const fallbackModel = options.userSettings?.fallbackModel || 'deepseek/deepseek-v4.1-flash';
+        const model = options.userSettings?.questionModel || 'openai/gpt-6.2-sol';
+        const fallbackModel = options.userSettings?.fallbackModel || 'openai/gpt-6.1-terra';
 
         let capMetadata: any = null;
         let chapterText: string | undefined = undefined;

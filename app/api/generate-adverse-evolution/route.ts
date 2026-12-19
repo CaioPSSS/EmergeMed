@@ -39,6 +39,7 @@ export async function POST(request: Request) {
       .from('tests')
       .select('*')
       .eq('id', testId)
+      .eq('user_id', user.id)
       .single();
 
     if (fetchErr || !testRecord) {
@@ -67,8 +68,8 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    const questionModel = settings?.question_model || 'openai/gpt-6-luna';
-    const fallbackModel = settings?.fallback_model || 'deepseek/deepseek-v4.1-flash';
+    const questionModel = settings?.question_model || 'openai/gpt-6.2-sol';
+    const fallbackModel = settings?.fallback_model || 'openai/gpt-6.1-terra';
 
     // 3. Compute math facts if not provided
     let finalMathFactsText = mathFactsText || '';
@@ -135,7 +136,8 @@ export async function POST(request: Request) {
         total_questions: updatedQuestions.length,
         plantao_data: updatedPlantaoData,
       })
-      .eq('id', testId);
+      .eq('id', testId)
+      .eq('user_id', user.id);
 
     return NextResponse.json({ question: q5Question });
   } catch (error: any) {

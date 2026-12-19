@@ -1,49 +1,52 @@
 /**
- * AI Model Router and Task Profiles for EmergeMed
- * 
- * Optimized for OpenRouter models (September 2026 generation):
- * - openai/gpt-6-luna ($0.10 in / $0.50 out): Primary clinical reasoning, question generation, and rigorous medical evaluation.
- * - deepseek/deepseek-v4.1-flash ($0.0336 in / $1.188 out): #1 Health/Academia on OpenRouter, long book chapter analysis and preceptorship feedbacks.
- * - xiaomi/mimo-v2.6-flash ($0.10 in / $0.28 out): Ultra-fast extraction, chapter parsing, and high-efficiency formatting.
- * - deepseek/deepseek-v4-flash-0731: High-speed clinical fallback.
+ * AI Model Router and Task Profiles for EmergeMed (v4 — Dezembro/2026)
+ *
+ * Arquitetura Híbrida Padrão-Ouro:
+ * - openai/gpt-6.2-sol ($2.00 in / $10.00 out sync | $1.00 / $5.00 batch):
+ *   Autoridade clínica máxima (reasoning effort: 'medium') para geração de casos/MCQs,
+ *   avaliação rigorosa de prescrições/ventilador e verificação de itens em disputa.
+ * - openai/gpt-6.1-terra ($1.00 in / $5.00 out sync | $0.50 / $2.50 batch):
+ *   Contingência clínica de alta precisão.
+ * - deepseek/deepseek-v4.1-flash-1017 ($0.045 in / $0.25 out sync | $0.035 / $0.149 batch):
+ *   Exclusivamente para síntese/aula final de preceptoria ancorada nas decisões do GPT-6.2 Sol.
+ * - xiaomi/mimo-v2.6-flash ($0.14 in / $0.28 out):
+ *   Ultrarrápido (~1,8s, sem reasoning oculto) para ditado de voz e extração de PDF.
  */
 
 export const AI_TASK_PROFILES = {
-  // Geração de casos e testes: alta fidelidade JSON e farmacologia precisa da UPA
+  // Geração de casos e testes: máxima fidelidade JSON, fisiopatologia e farmacologia da UPA
   CLINICAL_CORE: [
-    'openai/gpt-6-luna',
-    'deepseek/deepseek-v4.1-flash',
-    'deepseek/deepseek-v4-flash-0731',
-    'minimax/minimax-m3',
+    'openai/gpt-6.2-sol',
+    'openai/gpt-6.1-terra',
+    'deepseek/deepseek-v4.1-flash-1017',
   ],
 
-  // Avaliação de condutas, prescrições e sequenciamento de leitos
+  // Avaliação de condutas, prescrições, ventilador e sequenciamento de leitos
   CLINICAL_EVALUATION: [
-    'openai/gpt-6-luna',
-    'deepseek/deepseek-v4.1-flash',
-    'deepseek/deepseek-v4-pro-0813',
-    'deepseek/deepseek-v4-flash-0731',
+    'openai/gpt-6.2-sol',
+    'openai/gpt-6.1-terra',
+    'deepseek/deepseek-v4.1-flash-1017',
   ],
 
-  // Preceptoria geral e passagem de plantão da sala vermelha (Markdown longo com livro)
+  // Síntese / aula de preceptoria baseada estritamente no julgamento do GPT-6.2 Sol
   CLINICAL_FEEDBACK: [
+    'deepseek/deepseek-v4.1-flash-1017',
     'deepseek/deepseek-v4.1-flash',
-    'openai/gpt-6-luna',
-    'deepseek/deepseek-v4-flash-0731',
+    'openai/gpt-6.2-sol',
   ],
 
   // Extração e estruturação de capítulos de PDF / texto bruto
   DOCUMENT_EXTRACTION: [
     'xiaomi/mimo-v2.6-flash',
-    'deepseek/deepseek-v4.1-flash',
-    'openai/gpt-6-luna',
+    'deepseek/deepseek-v4.1-flash-1017',
+    'openai/gpt-6.2-sol',
   ],
 
   // Formatação rápida e padronização de prescrição ditada por voz
   PRESCRIPTION_FAST_FORMAT: [
     'xiaomi/mimo-v2.6-flash',
-    'openai/gpt-6-luna',
-    'deepseek/deepseek-v4.1-flash',
+    'deepseek/deepseek-v4.1-flash-1017',
+    'openai/gpt-6.2-sol',
   ],
 } as const;
 
@@ -58,6 +61,5 @@ export function getModelCascade(profile: AITaskProfileKey, userPreferredModel?: 
   if (!userPreferredModel) {
     return [...profileModels];
   }
-  // Put user preferred model first, followed by profile defaults without duplicates
   return Array.from(new Set([userPreferredModel, ...profileModels]));
 }

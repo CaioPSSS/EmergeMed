@@ -20,8 +20,8 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    const model = settings?.question_model || 'openai/gpt-6-luna';
-    const fallback = settings?.fallback_model || 'deepseek/deepseek-v4.1-flash';
+    const model = settings?.question_model || 'openai/gpt-6.2-sol';
+    const fallback = settings?.fallback_model || 'openai/gpt-6.1-terra';
 
     // Generate 10 MCQs via the Anti-Repetition Spaced Repetition Queue Service (R2 & R3)
     const queueResult = await selectMCQsWithAntiRepetition(
