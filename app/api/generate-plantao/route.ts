@@ -194,7 +194,10 @@ export async function POST(request: Request) {
               if (missingChapterIds.includes(b.chapterId) && (!bankedCasesByChapter[b.chapterId] || bankedCasesByChapter[b.chapterId].length === 0)) {
                 const bedQs = pQuestions.filter((q) => (b.questionIds || []).includes(q.id));
                 const prescStages = bedQs.filter((q) => q.type !== 'multiple_choice');
-                if (prescStages.length >= 2) {
+                const is20EdSol =
+                  prescStages[0]?.generatorModel === 'openai/gpt-6.2-sol' &&
+                  Number(prescStages[0]?.bookEdition) === 20;
+                if (prescStages.length >= 2 && is20EdSol) {
                   const newBankRow = {
                     chapter_id: b.chapterId,
                     chapter_title: b.chapterTitle,
@@ -324,12 +327,16 @@ export async function POST(request: Request) {
             chapterId: bed.chapterId,
             chapterTitle: capInfo.title,
             isFromBank: false,
+            generatorModel: questionModel,
+            bookEdition: 20,
           };
           stage2Maintenance = {
             ...generatedStages[1],
             chapterId: bed.chapterId,
             chapterTitle: capInfo.title,
             isFromBank: false,
+            generatorModel: questionModel,
+            bookEdition: 20,
           };
 
           // Persist newly generated 2-stage case into bed_case_bank
@@ -431,14 +438,19 @@ export async function POST(request: Request) {
           }
 
           if (generatedMcqs.length > 0) {
+            const mcqSourceTag = String(questionModel).toLowerCase().startsWith('openai/gpt-6.2-sol')
+              ? 'gpt-6.2-sol-20ed'
+              : 'ai_generated';
             const toInsert = generatedMcqs.map((q) => ({
               chapter_id: bed.chapterId,
               question_type: 'multiple_choice',
+              difficulty_tier: q.difficulty_tier || 'standard',
+              question_subformat: q.question_subformat || 'case_conduct',
               vignette: q.vignette,
               options: q.options || null,
               correct_option: q.correctOption !== undefined ? q.correctOption : null,
               explanation: q.explanation || null,
-              source: 'ai_generated',
+              source: mcqSourceTag,
               times_shown: 1,
             }));
 

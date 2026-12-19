@@ -139,7 +139,9 @@ export async function POST(request: Request) {
           prompt_text: q.promptText || null,
           difficulty_tier: q.difficulty_tier || 'standard',
           question_subformat: q.question_subformat || 'case_conduct',
-          source: 'ai_generated',
+          source: String(questionModel).toLowerCase().startsWith('openai/gpt-6.2-sol')
+            ? 'gpt-6.2-sol-20ed'
+            : 'ai_generated',
         }));
 
         try {

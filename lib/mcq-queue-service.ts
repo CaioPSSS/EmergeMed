@@ -661,7 +661,9 @@ export async function selectMCQsWithAntiRepetition(
             options: q.options || ['Opção A', 'Opção B', 'Opção C', 'Opção D', 'Opção E'],
             correct_option: typeof q.correctOption === 'number' ? q.correctOption : 0,
             explanation: q.explanation || 'Explicação clínica baseada nos protocolos de emergência.',
-            source: 'ai_deficit_fallback',
+            source: String(model).toLowerCase().startsWith('openai/gpt-6.2-sol')
+              ? 'gpt-6.2-sol-20ed'
+              : 'ai_deficit_fallback',
           };
         });
 

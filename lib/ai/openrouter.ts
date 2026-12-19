@@ -55,6 +55,8 @@ export interface QuestionItem {
   // Patient data (extracted for drug math validation)
   patientWeight?: number;
   isFromBank?: boolean;
+  generatorModel?: string;
+  bookEdition?: number;
 }
 
 export interface DisputedItem {
