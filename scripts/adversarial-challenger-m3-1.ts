@@ -462,6 +462,40 @@ async function runChallenger1Suite(): Promise<void> {
       budgetStatus.dailyAccumulated === 0.1
     );
 
+    // Regression: yesterday's batch polled/completed today must NOT consume today's daily cap
+    const startOfMonthUtc = new Date(
+      Date.UTC(simulatedNow.getUTCFullYear(), simulatedNow.getUTCMonth(), 1)
+    ).toISOString();
+    const expectedMonthly = yesterdayIso >= startOfMonthUtc ? 0.25 : 0.1;
+    writeLocalLedger([
+      ...testLedger,
+      {
+        batch_id: 'batch_test_yesterday_completed_today',
+        submission_timestamp: yesterdayIso,
+        completion_timestamp: todayIso,
+        model: BATCH_MODEL,
+        prompt_tokens: 75_000,
+        completion_tokens: 15_000,
+        cost_usd: 0.15,
+        daily_accumulated_usd: 0.15,
+        monthly_accumulated_usd: 0.15,
+        hard_cap_interrupted: false,
+        items_requested: 4,
+        items_ingested: 13,
+        items_failed: 0,
+        status: 'completed',
+      },
+    ]);
+    const crossDayBudget = await fetchAccumulatedBudget(null);
+    check(
+      'M3.1-LEDG-1B',
+      'Ledger Cross-Day Attribution',
+      'Yesterday batch completed today does NOT consume today daily cap',
+      crossDayBudget.dailyAccumulated === 0.1 &&
+        crossDayBudget.monthlyAccumulated === expectedMonthly
+    );
+    writeLocalLedger(testLedger);
+
     // Record hard cap interrupted entry
     const insertedCapped = await insertBatchLedgerRecord(
       {

@@ -1349,7 +1349,11 @@ export async function runPollAndIngest(isMock: boolean = false): Promise<PollAnd
     const actualCost = calculateBatchCost(promptTokens, completionTokens);
 
     const { dailyAccumulated, monthlyAccumulated } = await fetchAccumulatedBudget(supabase, 'nightly_generation');
-    const updatedDaily = Number((dailyAccumulated + actualCost).toFixed(6));
+    const nowUtc = new Date();
+    const startOfDayUtc = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), nowUtc.getUTCDate())).toISOString();
+    const submittedToday = Boolean(batchRow.submission_timestamp && batchRow.submission_timestamp >= startOfDayUtc);
+    const baseDailyForBatch = submittedToday ? dailyAccumulated : Number(batchRow.daily_accumulated_usd || 0);
+    const updatedDaily = Number((baseDailyForBatch + actualCost).toFixed(6));
     const updatedMonthly = Number((monthlyAccumulated + actualCost).toFixed(6));
 
     console.log(`[Tokens] Prompt: ${promptTokens} | Completion: ${completionTokens}`);
@@ -1363,7 +1367,7 @@ export async function runPollAndIngest(isMock: boolean = false): Promise<PollAnd
       batchRow.batch_id,
       {
         batch_kind: 'nightly_generation',
-        completion_timestamp: new Date().toISOString(),
+        completion_timestamp: statusResponse.completed_at || new Date().toISOString(),
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
         cost_usd: actualCost,

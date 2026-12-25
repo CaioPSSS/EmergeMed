@@ -121,50 +121,52 @@ export default function ConfiguracoesPage() {
           setUserCorrectCount(qHistory.filter((q) => q.last_is_correct).length);
         }
 
-        // 6. Batch Ledger & Budget
-        const { data: ledger } = await supabase
-          .from('batch_generation_ledger')
-          .select('*')
-          .order('submission_timestamp', { ascending: false })
-          .limit(10);
+        // 6. Batch Ledger & Budget (aligned with UTC boundaries in fetchAccumulatedBudget)
+        const now = new Date();
+        const startOfDayIso = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+        const startOfMonthIso = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+
+        const [{ data: ledger }, { data: monthLedger }] = await Promise.all([
+          supabase
+            .from('batch_generation_ledger')
+            .select('*')
+            .order('submission_timestamp', { ascending: false })
+            .limit(15),
+          supabase
+            .from('batch_generation_ledger')
+            .select('batch_id, batch_kind, status, cost_usd, submission_timestamp, hard_cap_interrupted')
+            .gte('submission_timestamp', startOfMonthIso),
+        ]);
 
         if (ledger && ledger.length > 0) {
           setLedgerEntries(ledger as BatchLedgerEntry[]);
-
-          const startOfDay = new Date();
-          startOfDay.setHours(0, 0, 0, 0);
-
-          const startOfMonth = new Date();
-          startOfMonth.setDate(1);
-          startOfMonth.setHours(0, 0, 0, 0);
-
-          let dayTotal = 0;
-          let monthTotal = 0;
-          let capFlag = false;
-
-          ledger.forEach((item: any) => {
-            if (item.batch_id && String(item.batch_id).startsWith('batch_mock_')) return;
-            const kind = item.batch_kind === 'plantao_correction' ? 'plantao_correction' : 'nightly_generation';
-            if (kind !== 'nightly_generation') return;
-
-            const itemTime = new Date(item.submission_timestamp);
-            const cost = item.status === 'submitted' ? 0 : Number(item.cost_usd || 0);
-
-            if (itemTime >= startOfMonth) {
-              monthTotal += cost;
-            }
-            if (itemTime >= startOfDay) {
-              dayTotal += cost;
-            }
-            if (item.hard_cap_interrupted) {
-              capFlag = true;
-            }
-          });
-
-          setDailySpent(dayTotal);
-          setMonthlySpent(monthTotal);
-          setIsHardCapReached(capFlag || dayTotal >= DAILY_HARD_CAP || monthTotal >= MONTHLY_HARD_CAP);
         }
+
+        const budgetRows = Array.isArray(monthLedger) ? monthLedger : (Array.isArray(ledger) ? ledger : []);
+        let dayTotal = 0;
+        let monthTotal = 0;
+        let todayCapFlag = false;
+
+        budgetRows.forEach((item: any) => {
+          if (item.batch_id && String(item.batch_id).startsWith('batch_mock_')) return;
+          const kind = item.batch_kind === 'plantao_correction' ? 'plantao_correction' : 'nightly_generation';
+          if (kind !== 'nightly_generation') return;
+
+          const cost = item.status === 'submitted' ? 0 : Number(item.cost_usd || 0);
+          if (item.submission_timestamp >= startOfMonthIso) {
+            monthTotal += cost;
+          }
+          if (item.submission_timestamp >= startOfDayIso) {
+            dayTotal += cost;
+            if (item.hard_cap_interrupted) {
+              todayCapFlag = true;
+            }
+          }
+        });
+
+        setDailySpent(dayTotal);
+        setMonthlySpent(monthTotal);
+        setIsHardCapReached(todayCapFlag || dayTotal >= DAILY_HARD_CAP || monthTotal >= MONTHLY_HARD_CAP);
       }
     } catch (err: any) {
       console.error('Error loading configuracoes data:', err);
@@ -323,7 +325,7 @@ export default function ConfiguracoesPage() {
             <div style={{ width: `${monthlyPercent}%`, height: '100%', background: monthlyPercent > 80 ? '#f43f5e' : '#a855f7', transition: 'width 0.3s ease' }} />
           </div>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)', marginTop: '6px' }}>
-            {monthlyPercent}% do teto mensal (~R$ 5,00/mês)
+            {monthlyPercent}% do teto mensal (Plano Suave $4.50/mês)
           </div>
         </div>
 

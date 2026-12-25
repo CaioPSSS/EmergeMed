@@ -572,8 +572,8 @@ export async function fetchAccumulatedBudget(
   batchKind: BatchKind = 'nightly_generation'
 ): Promise<AccumulatedBudgetSnapshot> {
   const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
 
   let dailyAccumulated = 0;
   let monthlyAccumulated = 0;
@@ -616,8 +616,9 @@ export async function fetchAccumulatedBudget(
           monthlyAccumulated += cost;
           monthlyPendingReserved += pendingReservation;
 
-          const completedToday = Boolean(row.completion_timestamp && row.completion_timestamp >= startOfDay);
-          if (row.submission_timestamp >= startOfDay || completedToday) {
+          // Attribute daily spend strictly to submission day (UTC) so polling yesterday's batch
+          // on the next morning never consumes today's daily budget cap.
+          if (row.submission_timestamp >= startOfDay) {
             dailyAccumulated += cost;
             dailyPendingReserved += pendingReservation;
           }
@@ -663,8 +664,7 @@ export async function fetchAccumulatedBudget(
       monthlyAccumulated += cost;
       monthlyPendingReserved += pendingReservation;
     }
-    const completedToday = Boolean(row.completion_timestamp && row.completion_timestamp >= startOfDay);
-    if (row.submission_timestamp >= startOfDay || completedToday) {
+    if (row.submission_timestamp >= startOfDay) {
       dailyAccumulated += cost;
       dailyPendingReserved += pendingReservation;
     }
