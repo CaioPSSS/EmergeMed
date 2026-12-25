@@ -21,6 +21,12 @@ export const BATCH_MODEL = 'openai/gpt-6.2-sol:batch';
 export const BATCH_SUBMISSION_MODEL = 'openai/gpt-6.2-sol';
 export const FEEDBACK_BATCH_MODEL = 'deepseek/deepseek-v4.1-flash-1017:batch';
 export const FEEDBACK_BATCH_SUBMISSION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+// Together AI's batch endpoint rejects DeepSeek V4.1 1017 submissions ("Failed to submit batch to provider.");
+// restrict batch routing to Ambient / Sail Research using OpenRouter's batch-valid `provider.only` schema.
+export const FEEDBACK_BATCH_PROVIDER_PREFERENCES: OpenRouterBatchProviderPreferences = {
+  only: ['ambient', 'sail-research'],
+  allow_fallbacks: false,
+};
 export const BATCH_DEFAULT_ENDPOINT = '/v1/chat/completions';
 export const PROMPT_TOKEN_PRICE_PER_M = 1.00;
 export const COMPLETION_TOKEN_PRICE_PER_M = 5.00;
@@ -99,9 +105,15 @@ export interface BatchRequestItem {
   };
 }
 
+export interface OpenRouterBatchProviderPreferences {
+  only?: string[];
+  allow_fallbacks?: boolean;
+}
+
 export interface OpenRouterBatchSubmitPayload {
   endpoint: string;
   model: string;
+  provider?: OpenRouterBatchProviderPreferences;
   requests: Array<{
     custom_id: string;
     body: {
@@ -255,7 +267,8 @@ export function normalizeBatchModelSlug(model: string = BATCH_MODEL): string {
 export function buildBatchSubmitPayload(
   requests: BatchRequestItem[],
   model: string = BATCH_MODEL,
-  endpoint: string = BATCH_DEFAULT_ENDPOINT
+  endpoint: string = BATCH_DEFAULT_ENDPOINT,
+  provider?: OpenRouterBatchProviderPreferences
 ): OpenRouterBatchSubmitPayload {
   if (!requests || requests.length === 0) {
     throw new Error('Batch requests payload cannot be empty');
@@ -275,10 +288,11 @@ export function buildBatchSubmitPayload(
     };
   });
 
-  // Key order is strictly: endpoint, model, requests
+  // Key order is strictly: endpoint, model, (provider), requests
   return {
     endpoint: resolvedEndpoint,
     model: normalizedModel,
+    ...(provider ? { provider } : {}),
     requests: formattedRequests,
   };
 }
@@ -294,7 +308,8 @@ export async function submitOpenRouterBatch(
   requests: BatchRequestItem[],
   apiKey?: string,
   isMock: boolean = false,
-  batchModel: string = BATCH_MODEL
+  batchModel: string = BATCH_MODEL,
+  provider?: OpenRouterBatchProviderPreferences
 ): Promise<BatchSubmissionResponse> {
   if (!requests || requests.length === 0) {
     throw new Error('Batch requests payload cannot be empty');
@@ -313,7 +328,7 @@ export async function submitOpenRouterBatch(
   }
 
   const cleanKey = sanitizeApiKey(apiKey, isMock);
-  const payload = buildBatchSubmitPayload(requests, batchModel);
+  const payload = buildBatchSubmitPayload(requests, batchModel, BATCH_DEFAULT_ENDPOINT, provider);
 
   const response = await fetch(OPENROUTER_BATCH_ENDPOINT, {
     method: 'POST',
@@ -371,9 +386,10 @@ export async function getOpenRouterBatchStatus(
     const results: BatchItemResult[] = targetRequests.map((req) => {
       let mockContent = '{}';
       try {
-        const customData = req.custom_id.startsWith('plantao_feedback:')
-          ? { type: 'plantao_feedback', testId: req.custom_id.slice('plantao_feedback:'.length) }
-          : JSON.parse(req.custom_id);
+        const customData =
+          req.custom_id.startsWith('plantao_feedback_') || req.custom_id.startsWith('plantao_feedback:')
+            ? { type: 'plantao_feedback', testId: req.custom_id.slice('plantao_feedback_'.length) }
+            : JSON.parse(req.custom_id);
         if (customData.type === 'bed_case') {
           mockContent = JSON.stringify([
             {
@@ -991,8 +1007,11 @@ export function createFeedbackBatchItem({
   systemPrompt: string;
   userPrompt: string;
 }): BatchRequestItem {
-  // Some batch providers (e.g. DeepSeek) cap custom_id at 64 chars.
-  const customId = `plantao_feedback:${testId}`.slice(0, 64);
+  // Some batch providers cap custom_id at 64 chars and allow only lowercase [a-z0-9_-] (no colons).
+  const customId = `plantao_feedback_${testId}`
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 64);
   return {
     custom_id: customId,
     method: 'POST',
@@ -1226,7 +1245,13 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
           process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
     // 9. Submit synthesis batch using DeepSeek V4.1 Flash 1017 anchored on GPT-6.2 Sol verdicts
-    const submission = await submitOpenRouterBatch(batchRequests, resolvedApiKey, isMock, FEEDBACK_BATCH_MODEL);
+    const submission = await submitOpenRouterBatch(
+      batchRequests,
+      resolvedApiKey,
+      isMock,
+      FEEDBACK_BATCH_MODEL,
+      FEEDBACK_BATCH_PROVIDER_PREFERENCES
+    );
 
     // 10. Accounting & Ledger
     const { dailyAccumulated, monthlyAccumulated } = await fetchAccumulatedBudget(supabase, 'plantao_correction');
