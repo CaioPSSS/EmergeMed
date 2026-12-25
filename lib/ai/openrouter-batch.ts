@@ -371,7 +371,9 @@ export async function getOpenRouterBatchStatus(
     const results: BatchItemResult[] = targetRequests.map((req) => {
       let mockContent = '{}';
       try {
-        const customData = JSON.parse(req.custom_id);
+        const customData = req.custom_id.startsWith('plantao_feedback:')
+          ? { type: 'plantao_feedback', testId: req.custom_id.slice('plantao_feedback:'.length) }
+          : JSON.parse(req.custom_id);
         if (customData.type === 'bed_case') {
           mockContent = JSON.stringify([
             {
@@ -989,12 +991,10 @@ export function createFeedbackBatchItem({
   systemPrompt: string;
   userPrompt: string;
 }): BatchRequestItem {
+  // Some batch providers (e.g. DeepSeek) cap custom_id at 64 chars.
+  const customId = `plantao_feedback:${testId}`.slice(0, 64);
   return {
-    custom_id: JSON.stringify({
-      type: 'plantao_feedback',
-      testId,
-      overallScore,
-    }),
+    custom_id: customId,
     method: 'POST',
     url: '/v1/chat/completions',
     body: {
