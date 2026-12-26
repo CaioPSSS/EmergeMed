@@ -20,6 +20,8 @@
 export interface DrugCalculation {
   drugName: string;
   phaseLabel?: string; // e.g. "ATAQUE", "MANUTENÇÃO"
+  stageContext?: string; // e.g. "ETAPA 1 (Q1)"
+  osidSolutionLabel?: string; // e.g. "Solução 2x concentrada Institucional OSID"
   rawPrescriptionText: string;
   ampoleContent: string;
   saltToBaseFactor: number;
@@ -293,6 +295,65 @@ export const OSID_DRUG_TABLE: DrugDefinition[] = [
     isPerHour: true,
     mgToUnitFactor: 1000,
   },
+  {
+    names: ['fenitoina', 'fenitoína', 'hidantal'],
+    ampolePresentation: '250mg/5mL',
+    ampoleTotalDrug_mg: 250,
+    ampoleVolume_ml: 5,
+    saltToBaseFactor: 1.0,
+    standardDilution: { ampoles: 5, diluentVolumeMl: 225, diluentType: 'SF0.9%' },
+    unit: 'mg/min',
+    therapeuticRange: [10, 50],
+    therapeuticRangeLabel: '10–50 mg/min (máx 50 mg/min adulto; 20–25 mg/min idoso/cardiopata; diluir apenas em SF 0,9%)',
+    perKg: false,
+    isPerHour: false,
+    mgToUnitFactor: 1,
+  },
+  {
+    names: ['propofol', 'diprivan'],
+    ampolePresentation: '200mg/20mL (10mg/mL - 1%)',
+    ampoleTotalDrug_mg: 200,
+    ampoleVolume_ml: 20,
+    saltToBaseFactor: 1.0,
+    standardDilution: { ampoles: 1, diluentVolumeMl: 0, diluentType: 'Puro 1%' },
+    unit: 'mg/kg/h',
+    therapeuticRange: [0.3, 4.0],
+    therapeuticRangeLabel: '0.3–4.0 mg/kg/h',
+    perKg: true,
+    isPerHour: true,
+    mgToUnitFactor: 1,
+  },
+  {
+    names: ['dexmedetomidina', 'precedex'],
+    ampolePresentation: '200mcg/2mL',
+    ampoleTotalDrug_mg: 0.2,
+    ampoleVolume_ml: 2,
+    saltToBaseFactor: 1.0,
+    standardDilution: { ampoles: 2, diluentVolumeMl: 96, diluentType: 'SF0.9%' },
+    unit: 'mcg/kg/h',
+    therapeuticRange: [0.2, 1.4],
+    therapeuticRangeLabel: '0.2–1.4 mcg/kg/h',
+    perKg: true,
+    isPerHour: true,
+    mgToUnitFactor: 1000,
+  },
+  {
+    names: ['escetamina', 'cetamina', 'quetamina', 'ketamina'],
+    ampolePresentation: '500mg/10mL',
+    ampoleTotalDrug_mg: 500,
+    ampoleVolume_ml: 10,
+    saltToBaseFactor: 1.0,
+    standardDilution: { ampoles: 1, diluentVolumeMl: 90, diluentType: 'SG5%' },
+    concentratedDilutions: [
+      { label: 'concentrada', ampoles: 2, diluentVolumeMl: 80 },
+    ],
+    unit: 'mg/kg/h',
+    therapeuticRange: [0.2, 2.0],
+    therapeuticRangeLabel: '0.2–2.0 mg/kg/h (infusão contínua)',
+    perKg: true,
+    isPerHour: true,
+    mgToUnitFactor: 1,
+  },
 ];
 
 // ═══════════════════════════════════════════════════════════
@@ -336,6 +397,118 @@ function isDiluentLine(text: string): boolean {
   return /^\s*(?:SF|SG|SRL|Soro|Solu[cç][aã]o|Água|AD)/i.test(text) && /\b(?:para\s+diluir|diluente|dilui[cç][aã]o)\b/i.test(text);
 }
 
+/** Detects continuous infusion markers (BIC, pump, mL/h, rate units). */
+function hasContinuousMarkers(text: string): boolean {
+  return /(\b(?:bic|bomba|cont[ií]nu[oa])\b|\d+(?:[.,]\d+)?\s*ml\s*\/\s*h\b|\d+(?:[.,]\d+)?\s*(?:mcg|µg|ug|mg|ui)\s*\/\s*(?:kg\s*\/\s*)?(?:min|h)\b)/i.test(text);
+}
+
+/** Detects non-continuous rescue boluses, polarizing solutions, or hypothetical prose. */
+function isNonContinuousOrHypothetical(text: string, drug: DrugDefinition): boolean {
+  // Polarizing solution (hyperkalemia rescue bolus: insulin + SG50%/SG25%) is never a CAD/EHH BIC
+  if (
+    drug.names.includes('insulina regular') &&
+    /\b(?:sg\s*50%|sg\s*25%|glicose\s*50%|glicose\s*25%|polarizante)\b/i.test(text) &&
+    !/\d+(?:[.,]\d+)?\s*ml\s*\/\s*h\b/i.test(text)
+  ) {
+    return true;
+  }
+
+  if (hasContinuousMarkers(text)) {
+    return false;
+  }
+
+  // Immediate bolus / non-IV / intermittent markers
+  if (
+    /\b(?:sg\s*50%|sg\s*25%|glicose\s*50%|glicose\s*25%|polarizante|no\s+momento|agora|em\s+bolus|bolus|flush|acm|a\.c\.m\.|im|intramuscular|vo|via\s+oral|inalat[oó]ri[oa]|nebuliza[cç][aã]o|[aá]gua\s+destilada|\bad\b)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Hypothetical/conditional narrative without continuous infusion order
+  if (
+    /\b(?:considerar|cogitar|aventad[oa]|se\s+n[aã]o\s+houver\s+resposta|se\s+em\s+piora)\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+
+  // Pure narrative prose with no dose, ampoule, OSID label, or concentration numbers
+  const hasDosingToken =
+    /\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ug|ui|ml|amp(?:ola)?s?|frasco(?:s)?)\b/i.test(text) ||
+    extractOsidNamedSolution(text) !== null ||
+    extractDeclaredConcentration(text) !== null;
+
+  return !hasDosingToken;
+}
+
+/** Recognizes OSID institutional standardized solution labels. */
+function extractOsidNamedSolution(
+  text: string
+): '4x concentrada' | '2x concentrada' | 'concentrada' | 'sp' | null {
+  if (/\b4\s*x\s*concentrad[oa]\b/i.test(text)) return '4x concentrada';
+  if (/\b(?:2\s*x\s*concentrad[oa]|duplamente\s+concentrad[oa])\b/i.test(text)) return '2x concentrada';
+  if (/\b(?:1\s*x\s*concentrad[oa]|solu[cç][aã]o\s+concentrad[oa]|concentrad[oa])\b/i.test(text)) {
+    return 'concentrada';
+  }
+  if (/\b(?:solu[cç][aã]o\s+padr[aã]o|dilui[cç][aã]o\s+padr[aã]o|sp)\b/i.test(text)) return 'sp';
+  return null;
+}
+
+/**
+ * Extracts explicit concentration per 1 mL, e.g. "(64mcg/ml)" or "32 mcg/mL".
+ * Ignores ampoule presentations whose denominator is > 1 mL (e.g. "8mg/4ml", "500mcg/10ml").
+ */
+function extractDeclaredConcentration(
+  text: string
+): { value: number; unit: 'mcg' | 'mg' | 'ui' } | null {
+  const regex = /(\d+(?:[.,]\d+)?)\s*(mcg|µg|ug|mg|ui)\s*\/\s*(1(?:\s*[.,]0+)?\s*)?ml\b/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const val = parseFloat(match[1].replace(',', '.'));
+    if (isNaN(val) || val <= 0) continue;
+    const rawUnit = match[2].toLowerCase();
+    const unit: 'mcg' | 'mg' | 'ui' =
+      rawUnit === 'mg' ? 'mg' : rawUnit === 'ui' ? 'ui' : 'mcg';
+    return { value: val, unit };
+  }
+  return null;
+}
+
+function scoreLineSpecificity(line: string, isNumberedItem: boolean): number {
+  let score = 0;
+  if (/\d+(?:[.,]\d+)?\s*ml\s*\/\s*h\b/i.test(line)) score += 5;
+  if (isNumberedItem) score += 3;
+  if (
+    extractAmpoles(line) !== null ||
+    extractDilutionVolume(line) !== null ||
+    extractOsidNamedSolution(line) !== null ||
+    extractDeclaredConcentration(line) !== null
+  ) {
+    score += 3;
+  }
+  if (/\b(?:bic|bomba)\b/i.test(line)) score += 2;
+  if (/\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ug|ui)\b/i.test(line)) score += 1;
+  return score;
+}
+
+function splitPrescriptionLinesWithMeta(text: string): Array<{ text: string; isNumberedItem: boolean }> {
+  const items: Array<{ text: string; isNumberedItem: boolean }> = [];
+  const rawLines = text.split(/\r?\n/);
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const startsWithNumberOrBullet = /^(?:\d+[\.\)]\s*|[-•]\s+)/.test(trimmed);
+    const cleaned = trimmed.replace(/^(?:\d+[\.\)]\s*|[-•]\s+)/, '').trim();
+    if (cleaned) {
+      items.push({ text: cleaned, isNumberedItem: startsWithNumberOrBullet });
+    }
+  }
+  return items;
+}
+
 function extractNumber(text: string, patterns: RegExp[]): number | null {
   for (const pattern of patterns) {
     const match = text.match(pattern);
@@ -377,6 +550,13 @@ function extractDrugAmount(text: string): { amount: number; volume: number } | n
       volume: parseFloat(mvMatch[2].replace(',', '.')),
     };
   }
+  const diluiParenthesisMatch = text.match(/diluir\s+(?:\d+(?:[.,]\d+)?\s*ml\s+em\s+\d+(?:[.,]\d+)?\s*ml[^(]*\(\s*(\d+(?:[.,]\d+)?)\s*mg\s*\))/i);
+  if (diluiParenthesisMatch) {
+    return {
+      amount: parseFloat(diluiParenthesisMatch[1].replace(',', '.')),
+      volume: 0,
+    };
+  }
   const mgMatch = text.match(/diluir\s+(\d+(?:[.,]\d+)?)\s*mg/i);
   if (mgMatch) {
     return {
@@ -390,6 +570,15 @@ function extractDrugAmount(text: string): { amount: number; volume: number } | n
       amount: parseFloat(uiMatch[1].replace(',', '.')),
       volume: 0,
     };
+  }
+  return null;
+}
+
+function extractParentheticalTotalMg(text: string): number | null {
+  const m = text.match(/\(\s*(\d+(?:[.,]\d+)?)\s*mg\s*\)/i);
+  if (m) {
+    const val = parseFloat(m[1].replace(',', '.'));
+    if (!isNaN(val) && val > 0) return val;
   }
   return null;
 }
@@ -440,25 +629,32 @@ export function parsePrescriptionDrugs(
   prescriptionText: string,
   patientWeight: number
 ): DrugCalculation[] {
-  if (!prescriptionText || patientWeight <= 0) return [];
+  if (!prescriptionText || typeof prescriptionText !== 'string' || patientWeight <= 0) return [];
 
   const results: DrugCalculation[] = [];
-  const lines = prescriptionText.split(/(?:\n|\d+\.\s+)/).filter(Boolean);
-  const processedKeys = new Set<string>();
+  const lineEntries = splitPrescriptionLinesWithMeta(prescriptionText);
 
-  for (const line of lines) {
+  // Pick the highest-specificity prescriptive line per (drug, phase) key
+  // so narrative preambles mentioning a drug never hijack the actual order line.
+  const bestLineByKey = new Map<
+    string,
+    { drug: DrugDefinition; line: string; phaseLabel?: string; score: number; order: number }
+  >();
+
+  let orderCounter = 0;
+  for (const entry of lineEntries) {
+    const line = entry.text;
     const drug = findDrugMatch(line);
     if (!drug) continue;
 
     // Skip diluent descriptor lines (e.g. "SF0,9% 100ml para diluir...")
-    if (isDiluentLine(line)) {
-      continue;
-    }
+    if (isDiluentLine(line)) continue;
 
     // Skip subcutaneous sliding scales and intermittent boluses (not continuous IV)
-    if (isSubcutaneousNonContinuous(line) || isIntermittentBolus(line)) {
-      continue;
-    }
+    if (isSubcutaneousNonContinuous(line) || isIntermittentBolus(line)) continue;
+
+    // Skip polarizing solutions, immediate boluses, and hypothetical/narrative prose
+    if (isNonContinuousOrHypothetical(line, drug)) continue;
 
     // Determine phase label (e.g. ATAQUE vs MANUTENÇÃO)
     const isManutencao = /\b(?:manuten[cç][aã]o|cont[ií]nu[oa])\b/i.test(line);
@@ -466,8 +662,24 @@ export function parsePrescriptionDrugs(
     const phaseLabel = isAtaque ? 'ATAQUE' : isManutencao ? 'MANUTENÇÃO' : undefined;
 
     const uniqueKey = phaseLabel ? `${drug.names[0]}_${phaseLabel}` : drug.names[0];
-    if (processedKeys.has(uniqueKey)) continue;
-    processedKeys.add(uniqueKey);
+    const score = scoreLineSpecificity(line, entry.isNumberedItem);
+    const existing = bestLineByKey.get(uniqueKey);
+
+    if (!existing || score > existing.score) {
+      bestLineByKey.set(uniqueKey, {
+        drug,
+        line,
+        phaseLabel,
+        score,
+        order: existing ? existing.order : orderCounter++,
+      });
+    }
+  }
+
+  const orderedCandidates = Array.from(bestLineByKey.values()).sort((a, b) => a.order - b.order);
+
+  for (const candidate of orderedCandidates) {
+    const { drug, line, phaseLabel } = candidate;
 
     const calc: DrugCalculation = {
       drugName: drug.names[0],
@@ -487,11 +699,22 @@ export function parsePrescriptionDrugs(
       calculable: false,
     };
 
+    // Flag phenytoin incompatibility with dextrose/SG diluents
+    if (
+      drug.names.includes('fenitoina') &&
+      /\b(?:sg\s*\d*%?|glicose|glicosado|soro\s+glicosado)\b/i.test(line)
+    ) {
+      calc.warnings.push('INCOMPATIBILIDADE CRÍTICA: fenitoína precipita em SG/solução glicosada — diluir apenas em SF 0,9%.');
+    }
+
     const ampoles = extractAmpoles(line);
     const aspiratedVolMl = extractAspiratedVolumeMl(line);
     const diluteAmount = extractDiluteAmount(line);
+    const parenTotalMg = extractParentheticalTotalMg(line);
     const drugAmount = extractDrugAmount(line);
     const dilutionVol = extractDilutionVolume(line);
+    const osidLabel = extractOsidNamedSolution(line);
+    const declaredConc = extractDeclaredConcentration(line);
 
     const unitAmpoleVolMl =
       drugAmount && drugAmount.volume > 0 ? drugAmount.volume : drug.ampoleVolume_ml;
@@ -508,16 +731,39 @@ export function parsePrescriptionDrugs(
       if (drug.ampoleTotalDrug_mg > 0) {
         calc.numberOfAmpoles = Math.max(1, Math.round(diluteAmount / drug.ampoleTotalDrug_mg));
       }
+    } else if (parenTotalMg && !ampoles) {
+      // Handles explicit parenthetical totals like "Fenitoína 250mg/5ml, diluir 28 ml em 222 ml SF0,9% (1400 mg)"
+      totalDrug_mg = parenTotalMg;
+      if (drug.ampoleTotalDrug_mg > 0) {
+        calc.numberOfAmpoles = Math.round((parenTotalMg / drug.ampoleTotalDrug_mg) * 100) / 100;
+      }
     } else if (drugAmount) {
       totalDrug_mg = drugAmount.amount * (drugAmount.volume > 0 ? calc.numberOfAmpoles : 1);
     } else {
       totalDrug_mg = drug.ampoleTotalDrug_mg * calc.numberOfAmpoles;
     }
 
-    const activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
+    let activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
     calc.activePrinciplePerAmpole_mg = drug.ampoleTotalDrug_mg * drug.saltToBaseFactor;
 
-    if (dilutionVol) {
+    const convertDeclaredConcToTargetUnit = (conc: { value: number; unit: 'mcg' | 'mg' | 'ui' }): number => {
+      if (drug.unit.includes('UI')) {
+        return conc.value;
+      }
+      if (drug.unit.includes('mg')) {
+        return conc.unit === 'mcg' ? conc.value / 1000 : conc.value;
+      }
+      // Target unit is mcg
+      return conc.unit === 'mg' ? conc.value * 1000 : conc.value;
+    };
+
+    const getDefConcentration = (spec: { ampoles: number; diluentVolumeMl: number }): number => {
+      const volTotal = spec.diluentVolumeMl + drug.ampoleVolume_ml * spec.ampoles;
+      const activeTotal = drug.ampoleTotalDrug_mg * drug.saltToBaseFactor * spec.ampoles;
+      return (activeTotal * drug.mgToUnitFactor) / volTotal;
+    };
+
+    if (dilutionVol !== null) {
       const ampoleVol =
         aspiratedVolMl && !ampoles
           ? aspiratedVolMl
@@ -528,27 +774,119 @@ export function parsePrescriptionDrugs(
         (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
       calc.calculable = true;
     } else {
-      const stdDilution = drug.standardDilution;
-      if (calc.numberOfAmpoles === stdDilution.ampoles) {
-        const ampoleVol = drug.ampoleVolume_ml * stdDilution.ampoles;
-        calc.dilutionVolumeMl = stdDilution.diluentVolumeMl;
-        calc.totalVolumeMl = stdDilution.diluentVolumeMl + ampoleVol;
+      // Priority 1: Explicit OSID institutional label ("SP", "concentrada", "2x concentrada", "4x concentrada")
+      let resolvedByOsid = false;
+      if (osidLabel === 'sp') {
+        const std = drug.standardDilution;
+        calc.numberOfAmpoles = std.ampoles;
+        totalDrug_mg = drug.ampoleTotalDrug_mg * std.ampoles;
+        activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
+        calc.dilutionVolumeMl = std.diluentVolumeMl;
+        calc.totalVolumeMl = std.diluentVolumeMl + drug.ampoleVolume_ml * std.ampoles;
         calc.finalConcentration_mcgPerMl =
           (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
+        calc.osidSolutionLabel = 'Solução Padrão Institucional OSID (SP)';
         calc.calculable = true;
-        calc.warnings.push('Diluição não especificada pelo médico; usando diluição padrão OSID.');
-      } else if (drug.concentratedDilutions) {
+        resolvedByOsid = true;
+        calc.warnings.push(
+          'Solução Padrão OSID reconhecida (dose validada pela tabela institucional — sem penalidade).'
+        );
+      } else if (osidLabel && drug.concentratedDilutions) {
         const match = drug.concentratedDilutions.find(
-          (d) => d.ampoles === calc.numberOfAmpoles
+          (d) => d.label.toLowerCase() === osidLabel.toLowerCase()
         );
         if (match) {
-          const ampoleVol = drug.ampoleVolume_ml * match.ampoles;
+          calc.numberOfAmpoles = match.ampoles;
+          totalDrug_mg = drug.ampoleTotalDrug_mg * match.ampoles;
+          activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
           calc.dilutionVolumeMl = match.diluentVolumeMl;
-          calc.totalVolumeMl = match.diluentVolumeMl + ampoleVol;
+          calc.totalVolumeMl = match.diluentVolumeMl + drug.ampoleVolume_ml * match.ampoles;
+          calc.finalConcentration_mcgPerMl =
+            (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
+          calc.osidSolutionLabel = `Solução ${match.label} Institucional OSID`;
+          calc.calculable = true;
+          resolvedByOsid = true;
+          calc.warnings.push(
+            `Solução ${match.label} OSID reconhecida (dose validada pela tabela institucional — sem penalidade).`
+          );
+        }
+      }
+
+      // Priority 2: Declared concentration per mL (e.g. "(64mcg/ml)") matching OSID or custom
+      if (!resolvedByOsid && declaredConc) {
+        const targetConc = convertDeclaredConcToTargetUnit(declaredConc);
+        const stdConc = getDefConcentration(drug.standardDilution);
+        const withinTolerance = (a: number, b: number) => b > 0 && Math.abs(a - b) / b <= 0.03;
+
+        if (withinTolerance(targetConc, stdConc)) {
+          const std = drug.standardDilution;
+          calc.numberOfAmpoles = std.ampoles;
+          totalDrug_mg = drug.ampoleTotalDrug_mg * std.ampoles;
+          activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
+          calc.dilutionVolumeMl = std.diluentVolumeMl;
+          calc.totalVolumeMl = std.diluentVolumeMl + drug.ampoleVolume_ml * std.ampoles;
+          calc.finalConcentration_mcgPerMl =
+            (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
+          calc.osidSolutionLabel = 'Solução Padrão Institucional OSID (SP)';
+          calc.calculable = true;
+          resolvedByOsid = true;
+          calc.warnings.push(
+            'Solução Padrão OSID reconhecida pela concentração declarada (dose validada pela tabela institucional — sem penalidade).'
+          );
+        } else if (drug.concentratedDilutions) {
+          const matchConc = drug.concentratedDilutions.find((d) =>
+            withinTolerance(targetConc, getDefConcentration(d))
+          );
+          if (matchConc) {
+            calc.numberOfAmpoles = matchConc.ampoles;
+            totalDrug_mg = drug.ampoleTotalDrug_mg * matchConc.ampoles;
+            activePrinciple_mg = totalDrug_mg * drug.saltToBaseFactor;
+            calc.dilutionVolumeMl = matchConc.diluentVolumeMl;
+            calc.totalVolumeMl = matchConc.diluentVolumeMl + drug.ampoleVolume_ml * matchConc.ampoles;
+            calc.finalConcentration_mcgPerMl =
+              (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
+            calc.osidSolutionLabel = `Solução ${matchConc.label} Institucional OSID`;
+            calc.calculable = true;
+            resolvedByOsid = true;
+            calc.warnings.push(
+              `Solução ${matchConc.label} OSID reconhecida pela concentração declarada (dose validada pela tabela institucional — sem penalidade).`
+            );
+          }
+        }
+
+        if (!resolvedByOsid && targetConc > 0) {
+          calc.finalConcentration_mcgPerMl = targetConc;
+          calc.calculable = true;
+          resolvedByOsid = true;
+          calc.warnings.push('Concentração explícita declarada pelo médico utilizada no cálculo.');
+        }
+      }
+
+      // Priority 3: Infer from number of ampoules matching OSID table
+      if (!resolvedByOsid) {
+        const stdDilution = drug.standardDilution;
+        if (calc.numberOfAmpoles === stdDilution.ampoles) {
+          const ampoleVol = drug.ampoleVolume_ml * stdDilution.ampoles;
+          calc.dilutionVolumeMl = stdDilution.diluentVolumeMl;
+          calc.totalVolumeMl = stdDilution.diluentVolumeMl + ampoleVol;
           calc.finalConcentration_mcgPerMl =
             (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
           calc.calculable = true;
-          calc.warnings.push(`Usando diluição ${match.label} OSID (${match.ampoles} ampolas).`);
+          calc.warnings.push('Diluição não especificada pelo médico; usando diluição padrão OSID.');
+        } else if (drug.concentratedDilutions) {
+          const match = drug.concentratedDilutions.find(
+            (d) => d.ampoles === calc.numberOfAmpoles
+          );
+          if (match) {
+            const ampoleVol = drug.ampoleVolume_ml * match.ampoles;
+            calc.dilutionVolumeMl = match.diluentVolumeMl;
+            calc.totalVolumeMl = match.diluentVolumeMl + ampoleVol;
+            calc.finalConcentration_mcgPerMl =
+              (activePrinciple_mg * drug.mgToUnitFactor) / calc.totalVolumeMl;
+            calc.osidSolutionLabel = `Solução ${match.label} Institucional OSID`;
+            calc.calculable = true;
+            calc.warnings.push(`Usando diluição ${match.label} OSID (${match.ampoles} ampolas).`);
+          }
         }
       }
 
@@ -643,27 +981,34 @@ export function formatDrugFactsForPrompt(calculations: DrugCalculation[]): strin
 ═══════════════════════════════════════════════════════════
 FATOS MATEMÁTICOS PRÉ-CALCULADOS (VALORES VERIFICADOS PELO SISTEMA)
 ═══════════════════════════════════════════════════════════
-ATENÇÃO: Os valores abaixo foram calculados automaticamente pelo sistema com precisão aritmética.
+ATENÇÃO: Os valores abaixo foram calculados automaticamente com precisão aritmética.
 NÃO recalcule estes valores. Use-os diretamente como fonte de verdade na sua avaliação.
 Se houver discrepância entre o que o médico declarou e o valor calculado, sinalize na avaliação.
+REGRA DE INVISIBILIDADE (OBRIGATÓRIA): Estes cálculos são subsídio interno do preceptor. NUNCA mencione ao aluno expressões como "o sistema informa", "o resumo automatizado", "diluição assumida pelo sistema" ou "entradas duplicadas". Fale diretamente como Preceptor Sênior analisando a folha de prescrição escrita pelo médico. Se a solução institucional OSID foi reconhecida, NÃO aplique desconto de nota pela diluição.
 
 `;
 
   for (const calc of calculations) {
-    const title = calc.phaseLabel
+    const baseTitle = calc.phaseLabel
       ? `${calc.drugName.toUpperCase()} [${calc.phaseLabel}]`
       : calc.drugName.toUpperCase();
+    const title = calc.stageContext ? `[${calc.stageContext}] ${baseTitle}` : baseTitle;
 
     output += `• ${title}:\n`;
     output += `  - Prescrição do médico: "${calc.rawPrescriptionText}"\n`;
     output += `  - Apresentação: ${calc.ampoleContent}\n`;
+    if (calc.osidSolutionLabel) {
+      output += `  - Solução institucional OSID reconhecida: ${calc.osidSolutionLabel}\n`;
+    }
 
     if (calc.saltToBaseFactor < 1.0) {
       output += `  - FATOR SAL→BASE: ×${calc.saltToBaseFactor} (${calc.numberOfAmpoles} amp = ${(calc.activePrinciplePerAmpole_mg * calc.numberOfAmpoles).toFixed(1)} mg princípio ativo)\n`;
     }
 
     if (calc.calculable) {
-      output += `  - Volume total da solução: ${calc.totalVolumeMl.toFixed(0)} mL\n`;
+      if (calc.totalVolumeMl > 0) {
+        output += `  - Volume total da solução: ${calc.totalVolumeMl.toFixed(0)} mL\n`;
+      }
       output += `  - Concentração REAL: ${calc.finalConcentration_mcgPerMl.toFixed(2)} ${calc.unit.includes('UI') ? 'UI' : (calc.unit.includes('mg') ? 'mg' : 'mcg')}/mL\n`;
 
       if (calc.flowRate_mlPerH !== undefined) {

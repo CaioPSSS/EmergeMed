@@ -548,12 +548,141 @@ export function hasDisputedItems(evaluation?: Partial<PrescriptionEvaluation> | 
   );
 }
 
+function cleanSourceUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete('utm_source');
+    u.searchParams.delete('utm_medium');
+    u.searchParams.delete('utm_campaign');
+    return u.toString();
+  } catch {
+    return rawUrl.replace(/[?&]utm_source=[^&)\s]+/gi, '').replace(/\?$/, '');
+  }
+}
+
+function stripInlineCitationsFromText(text: string): { cleaned: string; urls: string[] } {
+  if (!text || typeof text !== 'string') return { cleaned: text || '', urls: [] };
+  const extractedUrls: string[] = [];
+
+  // Remove parenthetical markdown links like "([academic.oup.com](https://...))"
+  let cleaned = text.replace(/\s*\(\[[^\]]+\]\((https?:\/\/[^\s\)]+)\)\)/gi, (_m, url) => {
+    extractedUrls.push(cleanSourceUrl(url));
+    return '';
+  });
+
+  // Remove inline markdown links that contain utm_source=openai
+  cleaned = cleaned.replace(/\s*\[([^\]]+)\]\((https?:\/\/[^\s\)]*utm_source=openai[^\s\)]*)\)/gi, (_m, _label, url) => {
+    extractedUrls.push(cleanSourceUrl(url));
+    return '';
+  });
+
+  // Collapse stray spaces before punctuation
+  cleaned = cleaned.replace(/ +([.,;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
+
+  return { cleaned, urls: extractedUrls };
+}
+
+function extractDesfechoLine(feedback: string): string | null {
+  if (!feedback) return null;
+  const lines = feedback.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines.slice(0, 3)) {
+    if (/(?:🟢|🟡|🔴)\s*DESFECHO:/i.test(line)) {
+      return line;
+    }
+  }
+  return null;
+}
+
+/**
+ * Deterministically strips inline web-search citation links & utm_source=openai parameters
+ * from dispute-verifier text fields (moving URLs into verification.items[].sources) and
+ * ensures detailedFeedback always preserves a coherent DESFECHO header line.
+ */
+export function sanitizeDisputeVerifierEvaluation(
+  revised: PrescriptionEvaluation,
+  preliminary: PrescriptionEvaluation,
+  extraCitations: string[] = []
+): PrescriptionEvaluation {
+  const harvestedUrls = new Set<string>(
+    extraCitations.filter((u) => typeof u === 'string' && u.length > 0).map(cleanSourceUrl)
+  );
+
+  const cleanStr = (s: string | undefined): string => {
+    const res = stripInlineCitationsFromText(s || '');
+    res.urls.forEach((u) => harvestedUrls.add(u));
+    return res.cleaned;
+  };
+
+  const cleanArr = (arr: any): string[] => {
+    if (!Array.isArray(arr)) return [];
+    return arr.map((item) => (typeof item === 'string' ? cleanStr(item) : String(item)));
+  };
+
+  const sanitizedStrengths = cleanArr(revised.strengths ?? preliminary.strengths);
+  const sanitizedImprovements = cleanArr(revised.improvements ?? preliminary.improvements);
+  const sanitizedIdeal = cleanStr(revised.idealPrescription || preliminary.idealPrescription);
+  let sanitizedDetailed = cleanStr(revised.detailedFeedback || preliminary.detailedFeedback);
+
+  // Preserve or derive DESFECHO header line if DisputeVerifier omitted it
+  const hasDesfecho = Boolean(extractDesfechoLine(sanitizedDetailed));
+  if (!hasDesfecho) {
+    const prelimDesfecho = extractDesfechoLine(preliminary.detailedFeedback || '');
+    const revisedTriggered = Boolean(revised.deteriorationRisk?.triggered);
+    const prelimTriggered = Boolean(preliminary.deteriorationRisk?.triggered);
+    const revisedScore = typeof revised.score === 'number' ? revised.score : 7;
+
+    let desfechoLine: string;
+    if (prelimDesfecho && revisedTriggered === prelimTriggered && ((revisedScore >= 7) === (preliminary.score >= 7))) {
+      desfechoLine = prelimDesfecho;
+    } else if (revisedTriggered && revisedScore < 5) {
+      desfechoLine = '🔴 DESFECHO: Parada Cardiorrespiratória ou Desfecho Crítico Evitável';
+    } else if (revisedTriggered || revisedScore < 7) {
+      desfechoLine = '🟡 DESFECHO: Deterioração Fisiológica Reversível (exigiu medidas extras de resgate)';
+    } else {
+      desfechoLine = '🟢 DESFECHO: Paciente Estabilizado com Segurança';
+    }
+
+    sanitizedDetailed = `${desfechoLine}\n\n${sanitizedDetailed}`.trim();
+  }
+
+  const rawItems = Array.isArray(revised.verification?.items) ? revised.verification!.items : [];
+  const allFallbackUrls = Array.from(harvestedUrls);
+  const sanitizedItems = rawItems.map((it) => {
+    const itemSources = Array.isArray(it.sources) && it.sources.length > 0
+      ? Array.from(new Set(it.sources.filter((u) => typeof u === 'string' && u.length > 0).map(cleanSourceUrl)))
+      : allFallbackUrls;
+    return {
+      ...it,
+      item: cleanStr(it.item),
+      rationale: it.rationale ? cleanStr(it.rationale) : undefined,
+      sources: itemSources,
+    };
+  });
+
+  return {
+    ...preliminary,
+    ...revised,
+    verdict: fixMojibake(revised.verdict || preliminary.verdict),
+    strengths: sanitizedStrengths,
+    improvements: sanitizedImprovements,
+    detailedFeedback: fixMojibake(sanitizedDetailed),
+    idealPrescription: fixMojibake(sanitizedIdeal),
+    disputedItems: [],
+    verification: {
+      items: sanitizedItems,
+      model: revised.verification?.model,
+      verifiedAt: revised.verification?.verifiedAt || new Date().toISOString(),
+    },
+  };
+}
+
 function extractCitationUrls(message: any): string[] {
   const annotations = Array.isArray(message?.annotations) ? message.annotations : [];
   const urls = annotations
     .map((a: any) => a?.url_citation?.url || a?.url)
-    .filter((u: any) => typeof u === 'string' && u.length > 0);
-  return Array.from(new Set(urls as string[]));
+    .filter((u: any) => typeof u === 'string' && u.length > 0)
+    .map((u: string) => cleanSourceUrl(u));
+  return Array.from(new Set(urls));
 }
 
 /**
@@ -631,25 +760,21 @@ Pesquise cada item em disputa e retorne a avaliação revisada COMPLETA em JSON.
         throw new Error(`Verificação sem "score" numérico válido (modelo '${selectedModel}').`);
       }
 
-      const items = Array.isArray(revised.verification?.items) ? revised.verification!.items : [];
       const citations = extractCitationUrls(choice?.message);
-
-      return {
-        ...evaluation,
-        ...revised,
-        verdict: fixMojibake(revised.verdict || evaluation.verdict),
-        detailedFeedback: fixMojibake(revised.detailedFeedback || evaluation.detailedFeedback),
-        idealPrescription: fixMojibake(revised.idealPrescription || evaluation.idealPrescription),
-        disputedItems: [],
-        verification: {
-          items: items.map((it) => ({
-            ...it,
-            sources: Array.isArray(it.sources) && it.sources.length > 0 ? it.sources : citations,
-          })),
-          model: selectedModel,
-          verifiedAt: new Date().toISOString(),
+      const sanitized = sanitizeDisputeVerifierEvaluation(
+        {
+          ...revised,
+          verification: {
+            items: Array.isArray(revised.verification?.items) ? revised.verification!.items : [],
+            model: selectedModel,
+            verifiedAt: new Date().toISOString(),
+          },
         },
-      } as PrescriptionEvaluation;
+        evaluation,
+        citations
+      );
+
+      return sanitized;
     });
   } catch (err: any) {
     console.warn(`[DisputeVerifier] Verificação com busca falhou; mantendo avaliação preliminar: ${err?.message || err}`);
@@ -962,6 +1087,7 @@ export async function evaluateBedSequenceWithAI({
   chapterTitle,
   chapterText,
   mcqResults = [],
+  priorStageHistory = [],
   prescriptions = [],
   mathFactsText = '',
   verifyDisputes = true,
@@ -980,6 +1106,14 @@ export async function evaluateBedSequenceWithAI({
     isCorrect: boolean;
     explanation?: string;
   }>;
+  priorStageHistory?: Array<{
+    id: number;
+    stageLabel: string;
+    vignette: string;
+    userPrescription: string;
+    score?: number;
+    verdict?: string;
+  }>;
   prescriptions: Array<{
     id: number;
     type: 'prescription_complete' | 'prescription_immediate' | 'ventilator';
@@ -988,6 +1122,7 @@ export async function evaluateBedSequenceWithAI({
     idealPrescription?: string;
     evaluationCriteria?: string[];
     ventilatorData?: Record<string, string>;
+    stageLabel?: string;
   }>;
   mathFactsText?: string;
   /** Quando true (padrão), itens em disputa são revisados com busca web antes de devolver as avaliações. */
@@ -1007,10 +1142,21 @@ ${m.explanation ? `- Gabarito / Justificativa: ${m.explanation}` : ''}
 `).join('\n');
   }
 
+  let historySection = '';
+  if (priorStageHistory && priorStageHistory.length > 0) {
+    historySection = `\n═══════════════════════════════════════════════════════════\nHISTÓRICO CRONOLÓGICO ANTERIOR DESTE LEITO (JÁ AVALIADO — APENAS CONTEXTO, NÃO REAVALIAR):\n═══════════════════════════════════════════════════════════\n` +
+      priorStageHistory.map((h) => `
+${h.stageLabel} (QUESTÃO ID: ${h.id})${typeof h.score === 'number' ? ` — Nota prévia: ${h.score}/10${h.verdict ? ` (${h.verdict})` : ''}` : ''}:
+- Momento do caso: ${h.vignette}
+- Conduta prescrita pelo médico anteriormente:
+${h.userPrescription}
+`).join('\n');
+  }
+
   const prescriptionsSection = prescriptions.map((p, idx) => {
-    const stageLabel = idx === 0
+    const stageLabel = p.stageLabel || (idx === 0
       ? 'ETAPA 1: CONDUTA IMEDIATA DE RESGATE'
-      : 'ETAPA 2: CONDUTA DE MANUTENÇÃO / RESGATE / VENTILAÇÃO';
+      : 'ETAPA 2: CONDUTA DE MANUTENÇÃO / RESGATE / VENTILAÇÃO');
 
     const typeLabel = p.type === 'ventilator'
       ? 'CONFIGURAÇÃO DE VENTILADOR MECÂNICO'
@@ -1039,6 +1185,7 @@ ${p.evaluationCriteria && p.evaluationCriteria.length > 0 ? `CRITÉRIOS ESPERADO
   const userPrompt = `Avalie as condutas prescritas para o LEITO ${bedNumber} ${chapterTitle ? `(Tema: ${chapterTitle})` : ''} ${patientWeight ? `| Peso do Paciente: ${patientWeight} kg` : ''}:
 
 ${mathFactsText ? `${mathFactsText}\n` : ''}
+${historySection}
 ${mcqSection}
 ${prescriptionsSection}
 ${cleanChapterText ? `\n═══════════════════════════════════════════════════════════\nTEXTO COMPLETO DE REFERÊNCIA DO LIVRO:\n═══════════════════════════════════════════════════════════\n${cleanChapterText}\n` : ''}
@@ -1194,14 +1341,15 @@ Retorne ESTRITAMENTE JSON. Sem markdown extra.`;
 
 export async function generateGeneralFeedbackWithAI({
   apiKey,
-  model = 'deepseek/deepseek-v4.1-flash-1017',
-  fallbackModel = 'deepseek/deepseek-v4.1-flash',
+  model = 'openai/gpt-6.2-sol',
+  fallbackModel = 'openai/gpt-6.1-terra',
   overallScore,
   totalQuestions,
   evaluationsSummary,
   chapterTexts,
   mode = 'simulado',
   enableWebSearch = false,
+  prebuiltUserPrompt,
 }: {
   apiKey?: string;
   model?: string;
@@ -1224,12 +1372,17 @@ export async function generateGeneralFeedbackWithAI({
   chapterTexts?: Record<number, string>;
   mode?: 'simulado' | 'plantao';
   enableWebSearch?: boolean;
+  prebuiltUserPrompt?: string;
 }): Promise<string> {
   const openai = getOpenAIClient(apiKey);
 
-  const summaryText = evaluationsSummary
-    .map(
-      (item, idx) => `
+  const isPlantao = mode === 'plantao';
+  let userPrompt = prebuiltUserPrompt || '';
+
+  if (!userPrompt) {
+    const summaryText = evaluationsSummary
+      .map(
+        (item, idx) => `
 --- QUESTÃO ${idx + 1}: ${item.questionTitle} ---
 - Pontuação / Veredito (Autoritativo — Avaliador Sênior): ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
 - Caso Clínico Completo: ${item.vignette}
@@ -1241,22 +1394,20 @@ ${item.errorTags && item.errorTags.length > 0 ? `- Error Tags: ${item.errorTags.
 ${item.detailedFeedback ? `- Análise Técnica do Avaliador Sênior (GPT-6.2 Sol): ${item.detailedFeedback}` : ''}
 ${item.verificationSummary ? `- Verificação Web de Itens em Disputa: ${item.verificationSummary}` : ''}
 `
-    )
-    .join('\n');
+      )
+      .join('\n');
 
-  let bookContext = '';
-  if (chapterTexts && Object.keys(chapterTexts).length > 0) {
-    bookContext = '\n\nTEXTO DOS CAPÍTULOS DA 20ª EDIÇÃO (FONTE DIDÁTICA PARA EMBASAR A AULA — NÃO REAVALIE NEM ALTERE AS NOTAS E VEREDITOS DO AVALIADOR SÊNIOR):\n' +
-      Object.entries(chapterTexts)
-        .map(([id, text]) => `--- TEXTO DO CAPÍTULO ${id} ---\n${fixMojibake(text || '')}`)
-        .join('\n\n');
-  }
+    let bookContext = '';
+    if (chapterTexts && Object.keys(chapterTexts).length > 0) {
+      bookContext = '\n\nTEXTO DOS CAPÍTULOS DA 20ª EDIÇÃO (FONTE DIDÁTICA PARA EMBASAR A AULA — NÃO REAVALIE NEM ALTERE AS NOTAS E VEREDITOS DO AVALIADOR SÊNIOR):\n' +
+        Object.entries(chapterTexts)
+          .map(([id, text]) => `--- TEXTO DO CAPÍTULO ${id} ---\n${fixMojibake(text || '')}`)
+          .join('\n\n');
+    }
 
-  const isPlantao = mode === 'plantao';
-
-  const userPrompt = `AVALIAÇÃO DE ${isPlantao ? 'PLANTÃO NOTURNO NA SALA VERMELHA DE UPA' : 'SIMULADO FINALIZADO'}:
+    userPrompt = `AVALIAÇÃO DE ${isPlantao ? 'PLANTÃO NOTURNO NA SALA VERMELHA DE UPA' : 'SIMULADO FINALIZADO'}:
 Nota Final do Aluno: ${overallScore.toFixed(1)} / 10.0
-Total de Questões/Leitos: ${totalQuestions}
+Total de Questões: ${totalQuestions}
 
 DESEMPENHO DETALHADO POR QUESTÃO / LEITO (ATENÇÃO: LEIA O CASO CLÍNICO COMPLETO DE CADA QUESTÃO, POIS VÁRIAS QUESTÕES DESCREVEM A EVOLUÇÃO DO PACIENTE APÓS TRATAMENTO INICIAL, COMO QUEDA DA GLICEMIA OU MELHORA DA PRESSÃO ARTERIAL):
 ${summaryText}
@@ -1270,6 +1421,7 @@ REGRAS OBRIGATÓRIAS PARA O FEEDBACK GERAL:
 ${isPlantao ? 'Gere o Feedback de Passagem de Plantão Noturno em Markdown.' : 'Gere o Feedback Geral de Preceptoria em Markdown contendo Síntese Geral, Pontos Críticos e Recomendações de Estudo.'}
 
 Responda diretamente em Markdown sem blocos de código JSON.`;
+  }
 
   const modelsCascade = Array.from(new Set([
     ...getModelCascade('CLINICAL_FEEDBACK', model),

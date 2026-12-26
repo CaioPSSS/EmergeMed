@@ -4,7 +4,7 @@ import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { QuestionItem } from '@/lib/ai/openrouter';
-import { determineBedOutcome } from '@/lib/spaced-repetition';
+import { computeBedClinicalMetrics, computePlantaoShiftMetrics } from '@/lib/plantao/scoring';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
 import {
   Award,
@@ -110,6 +110,17 @@ export default function TestResultPage({ params }: { params: Promise<{ id: strin
   };
 
   const mainScoreColor = getScoreColor(score);
+  const shiftMetrics = isPlantao
+    ? computePlantaoShiftMetrics(questions, beds, results)
+    : null;
+
+  const getHostname = (rawUrl: string) => {
+    try {
+      return new URL(rawUrl).hostname.replace(/^www\./, '');
+    } catch {
+      return rawUrl;
+    }
+  };
 
   const displayedQuestions = isPlantao && selectedBedNumber !== null
     ? questions.filter((q) => {
@@ -268,6 +279,37 @@ export default function TestResultPage({ params }: { params: Promise<{ id: strin
             : `Avaliação do simulado contendo ${questions.length} questões de emergência.`}
         </p>
 
+        {isPlantao && shiftMetrics && (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                padding: '5px 12px',
+                borderRadius: '9999px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                background: 'rgba(56, 189, 248, 0.14)',
+                color: '#7dd3fc',
+                border: '1px solid rgba(56, 189, 248, 0.3)',
+              }}
+            >
+              Conduta Clínica (70%): {shiftMetrics.clinicalAvg.toFixed(1)} / 10
+            </span>
+            <span
+              style={{
+                padding: '5px 12px',
+                borderRadius: '9999px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                background: 'rgba(52, 211, 153, 0.14)',
+                color: '#6ee7b7',
+                border: '1px solid rgba(52, 211, 153, 0.3)',
+              }}
+            >
+              Domínio Teórico MCQs (30%): {shiftMetrics.mcqAvg.toFixed(1)} / 10
+            </span>
+          </div>
+        )}
+
         <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', marginTop: '24px', flexWrap: 'wrap' }}>
           <button onClick={() => router.push(isPlantao ? '/plantoes' : '/historico')} className="btn-secondary">
             Ver Histórico
@@ -348,16 +390,8 @@ export default function TestResultPage({ params }: { params: Promise<{ id: strin
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: '16px' }}>
             {beds.map((bed: any) => {
               const isSelected = selectedBedNumber === bed.bedNumber;
-              const bedQs = questions.filter(
-                (q) => (bed.questionIds || []).includes(q.id) || bed.bonusQuestionId === q.id
-              );
-              let bedPoints = 0;
-              bedQs.forEach((q) => {
-                bedPoints += results[q.id]?.score || 0;
-              });
-
-              const bedAvgScore = bedQs.length > 0 ? bedPoints / bedQs.length : 0;
-              const outcome = determineBedOutcome(bedAvgScore, 10);
+              const bedMetric = computeBedClinicalMetrics(bed, questions, results);
+              const outcome = bedMetric.clinicalOutcome;
 
               const outcomeColors: Record<string, { bg: string; color: string; border: string }> = {
                 green: { bg: 'rgba(16, 185, 129, 0.15)', color: '#34d399', border: 'rgba(16, 185, 129, 0.3)' },
@@ -435,11 +469,21 @@ export default function TestResultPage({ params }: { params: Promise<{ id: strin
                     </div>
                   )}
 
-                  <div style={{ fontSize: '0.85rem', fontWeight: 800, color: style.color, paddingTop: '8px', borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>Nota do Leito: {Math.round(bedAvgScore * 10) / 10} / 10</span>
-                    <span style={{ fontSize: '0.75rem', color: '#38bdf8', fontWeight: 600 }}>
-                      {isSelected ? 'Ver Todos' : 'Filtrar Leito'}
-                    </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: '0.78rem', color: '#cbd5e1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span>
+                        Conduta Clínica: <strong style={{ color: style.color }}>{bedMetric.clinicalScore.toFixed(1)}/10</strong>
+                      </span>
+                      <span>
+                        MCQs: <strong style={{ color: '#e2e8f0' }}>{bedMetric.mcqCorrectCount}/{bedMetric.mcqTotalCount}</strong>
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: style.color, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Nota Ponderada (70/30): {bedMetric.weightedScore.toFixed(1)} / 10</span>
+                      <span style={{ fontSize: '0.75rem', color: '#38bdf8', fontWeight: 600 }}>
+                        {isSelected ? 'Ver Todos' : 'Filtrar Leito'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -655,6 +699,82 @@ export default function TestResultPage({ params }: { params: Promise<{ id: strin
                                 <div style={{ padding: '12px', borderRadius: '8px', background: 'rgba(15, 23, 42, 0.8)', fontFamily: 'monospace', fontSize: '0.85rem', color: '#34d399', marginTop: '4px', whiteSpace: 'pre-wrap' }}>
                                   {res.evaluation.idealPrescription}
                                 </div>
+                              </div>
+                            )}
+
+                            {res.evaluation.verification?.items?.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: '10px',
+                                  padding: '12px 14px',
+                                  borderRadius: '10px',
+                                  background: 'rgba(15, 23, 42, 0.65)',
+                                  border: '1px solid rgba(56, 189, 248, 0.25)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '8px',
+                                }}
+                              >
+                                <strong style={{ fontSize: '0.82rem', color: '#7dd3fc' }}>
+                                  🔎 Verificação Científica em Diretrizes
+                                </strong>
+                                {res.evaluation.verification.items.map((vItem: any, vIdx: number) => {
+                                  const statusLabel =
+                                    vItem.status === 'aceito_por_protocolo'
+                                      ? 'Aceito por Protocolo'
+                                      : vItem.status === 'erro_confirmado'
+                                      ? 'Erro Confirmado'
+                                      : 'Inconclusivo';
+                                  const statusColor =
+                                    vItem.status === 'aceito_por_protocolo'
+                                      ? '#34d399'
+                                      : vItem.status === 'erro_confirmado'
+                                      ? '#fda4af'
+                                      : '#fbbf24';
+                                  return (
+                                    <div key={vIdx} style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        <span style={{ fontWeight: 700, color: '#f8fafc' }}>{vItem.item}</span>
+                                        <span
+                                          style={{
+                                            fontSize: '0.72rem',
+                                            fontWeight: 700,
+                                            padding: '2px 8px',
+                                            borderRadius: '9999px',
+                                            color: statusColor,
+                                            background: `${statusColor}20`,
+                                            border: `1px solid ${statusColor}40`,
+                                          }}
+                                        >
+                                          {statusLabel}
+                                        </span>
+                                      </div>
+                                      {vItem.rationale && (
+                                        <div style={{ color: '#94a3b8', marginTop: '2px' }}>{vItem.rationale}</div>
+                                      )}
+                                      {Array.isArray(vItem.sources) && vItem.sources.length > 0 && (
+                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                                          {vItem.sources.map((src: string, sIdx: number) => (
+                                            <a
+                                              key={sIdx}
+                                              href={src}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              style={{
+                                                fontSize: '0.74rem',
+                                                color: '#38bdf8',
+                                                textDecoration: 'underline',
+                                                textUnderlineOffset: '2px',
+                                              }}
+                                            >
+                                              {getHostname(src)}
+                                            </a>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>

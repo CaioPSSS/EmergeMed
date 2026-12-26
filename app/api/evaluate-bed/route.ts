@@ -20,6 +20,7 @@ export async function POST(request: Request) {
       chapterId,
       chapterTitle,
       mcqResults = [],
+      priorStageHistory = [],
       prescriptions = [],
     } = (await request.json()) as {
       bedNumber: number;
@@ -33,6 +34,14 @@ export async function POST(request: Request) {
         isCorrect: boolean;
         explanation?: string;
       }>;
+      priorStageHistory?: Array<{
+        id: number;
+        stageLabel: string;
+        vignette: string;
+        userPrescription: string;
+        score?: number;
+        verdict?: string;
+      }>;
       prescriptions: Array<{
         id: number;
         type: 'prescription_complete' | 'prescription_immediate' | 'ventilator';
@@ -41,6 +50,7 @@ export async function POST(request: Request) {
         idealPrescription?: string;
         evaluationCriteria?: string[];
         ventilatorData?: Record<string, string>;
+        stageLabel?: string;
       }>;
     };
 
@@ -75,11 +85,16 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Run programmatic math validation on all prescription texts
+    // 3. Run programmatic math validation on all prescription texts (tagged with stageContext)
     const allCalculations: DrugCalculation[] = [];
-    for (const p of prescriptions) {
+    for (let idx = 0; idx < prescriptions.length; idx++) {
+      const p = prescriptions[idx];
       if (p.type !== 'ventilator' && p.userPrescription) {
         const calcs = parsePrescriptionDrugs(p.userPrescription, patientWeight);
+        const contextLabel = p.stageLabel ? `Q${p.id}` : `ETAPA ${idx + 1} (Q${p.id})`;
+        calcs.forEach((c) => {
+          c.stageContext = contextLabel;
+        });
         allCalculations.push(...calcs);
       }
     }
@@ -96,6 +111,7 @@ export async function POST(request: Request) {
       chapterTitle,
       chapterText,
       mcqResults,
+      priorStageHistory,
       prescriptions,
       mathFactsText,
     });

@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client';
 import { QuestionItem } from '@/lib/ai/openrouter';
 import { collectDeteriorationErrors } from '@/lib/ai/adverse-trigger';
 import { calculateSM2Update, calculateFSRSUpdate, determineBedOutcome } from '@/lib/spaced-repetition';
+import { computePlantaoShiftMetrics } from '@/lib/plantao/scoring';
+import { persistCompletedTestTelemetry } from '@/lib/plantao/finalize-telemetry';
 import { recordActivityAndAwardXP } from '@/lib/gamification-engine';
 import { useAutoSave } from '@/lib/hooks/useAutoSave';
 import {
@@ -1185,11 +1187,47 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
         generalFeedback: fbData.generalFeedback,
       };
 
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      let persistedAt = testRecord?.plantao_data?.telemetryPersistedAt;
+      if (user) {
+        const telemetryResult = await persistCompletedTestTelemetry({
+          supabase,
+          userId: user.id,
+          testId,
+          isPlantao: true,
+          finalScore,
+          questions,
+          evaluations: updatedResults,
+          beds,
+          chapterIds: testRecord?.chapter_ids || [],
+          alreadyPersistedTelemetry: Boolean(persistedAt),
+          onBedFsrsUpdated: (bed, weightedScore) => {
+            fetch('/api/recommendations/events', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                recommendedChapterId: bed.chapterId,
+                selectedChapterId: bed.chapterId,
+                surface: 'plantao',
+                mode: 'remediation',
+                prioritySnapshot: { score: weightedScore },
+                action: 'completed',
+              }),
+            }).catch(() => {});
+          },
+        });
+        persistedAt = persistedAt || telemetryResult.persistedAt;
+      }
+
       const updatedPlantaoData = {
         ...(testRecord?.plantao_data || {}),
         status: 'completed',
         feedbackEvaluationMode: 'realtime',
         feedbackCompletedAt: nowIso,
+        telemetryPersistedAt: persistedAt,
       };
 
       await supabase
@@ -1204,51 +1242,6 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
           plantao_data: updatedPlantaoData,
         })
         .eq('id', testId);
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        if (beds.length > 0) {
-          for (const bed of beds) {
-            const bedQs = questions.filter(
-              (q) => (bed.questionIds || []).includes(q.id) || bed.bonusQuestionId === q.id
-            );
-            let bedPoints = 0;
-            bedQs.forEach((q) => {
-              bedPoints += currentEvaluations[q.id]?.score || 0;
-            });
-            const bedAvgScore = bedQs.length > 0 ? bedPoints / bedQs.length : 0;
-
-            try {
-              const { data: stat } = await supabase
-                .from('chapter_review_stats')
-                .select('*')
-                .eq('user_id', user.id)
-                .eq('chapter_id', bed.chapterId)
-                .maybeSingle();
-
-              const update = calculateFSRSUpdate(stat, bedAvgScore);
-              await supabase.from('chapter_review_stats').upsert({
-                user_id: user.id,
-                chapter_id: bed.chapterId,
-                ...update,
-              });
-            } catch (fsrsErr) {
-              console.warn('Erro ao atualizar FSRS no plantão:', fsrsErr);
-            }
-            fetch('/api/recommendations/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recommendedChapterId: bed.chapterId, selectedChapterId: bed.chapterId, surface: 'plantao', mode: 'remediation', prioritySnapshot: { score: bedAvgScore }, action: 'completed' }) }).catch(() => {});
-            {
-            }
-          }
-        }
-
-        await recordActivityAndAwardXP(supabase, user.id, {
-          type: 'plantao_complete',
-          plantaoScore: finalScore,
-        }).catch(() => {});
-      }
 
       clearDraft();
       setShowFeedbackDualChoiceModal(false);
@@ -1397,17 +1390,54 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
             bedQs.find((q) => q.patientWeight)?.patientWeight ||
             (bedQs[0]?.vignette?.match(/(\d{2,3})\s*kg\b/i) ? parseInt(bedQs[0].vignette.match(/(\d{2,3})\s*kg\b/i)![1], 10) : 70);
 
-          const mcqResults = bedQs
-            .filter((q) => q.type === 'multiple_choice')
-            .map((q) => ({
-              id: q.id,
-              vignette: q.vignette,
-              userAnswer: q.options?.[userAnswers[q.id]] || 'Não respondida',
-              isCorrect: userAnswers[q.id] === q.correctOption,
-              explanation: q.explanation,
-            }));
+          const isBonusOnlyEvaluation =
+            Boolean(bed.bonusQuestionId) &&
+            unEvaluatedPrescs.length === 1 &&
+            unEvaluatedPrescs[0].id === bed.bonusQuestionId;
+
+          const mcqResults = isBonusOnlyEvaluation
+            ? []
+            : bedQs
+                .filter((q) => q.type === 'multiple_choice')
+                .map((q) => ({
+                  id: q.id,
+                  vignette: q.vignette,
+                  userAnswer: q.options?.[userAnswers[q.id]] || 'Não respondida',
+                  isCorrect: userAnswers[q.id] === q.correctOption,
+                  explanation: q.explanation,
+                }));
+
+          const priorStageHistory = isBonusOnlyEvaluation
+            ? bedQs
+                .filter((q) => q.type !== 'multiple_choice' && q.id !== bed.bonusQuestionId)
+                .map((q, hIdx) => {
+                  const ans = userAnswers[q.id];
+                  const prevEval = evaluations[q.id];
+                  return {
+                    id: q.id,
+                    stageLabel:
+                      hIdx === 0
+                        ? 'ETAPA 1 — CONDUTA IMEDIATA DE RESGATE'
+                        : 'ETAPA 2 — CONDUTA DE MANUTENÇÃO / VENTILAÇÃO',
+                    vignette: q.vignette,
+                    userPrescription:
+                      typeof ans === 'string'
+                        ? ans
+                        : ans
+                        ? JSON.stringify(ans)
+                        : prevEval?.userPrescription || 'Sem resposta enviada',
+                    score: prevEval?.score,
+                    verdict: prevEval?.evaluation?.verdict,
+                  };
+                })
+            : [];
 
           const prescriptionsPayload = unEvaluatedPrescs.map((q) => {
+            const stageLabel =
+              q.id === bed.bonusQuestionId
+                ? 'ETAPA DE INTERCORRÊNCIA ADVERSA (RESGATE IMEDIATO — Q5 BÔNUS)'
+                : undefined;
+
             if (q.type === 'ventilator') {
               const ventilatorData = (userAnswers[q.id] as Record<string, string>) || {};
               const userPrescription = Object.entries(ventilatorData)
@@ -1423,6 +1453,7 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
                   : undefined,
                 evaluationCriteria: q.evaluationCriteria,
                 ventilatorData,
+                stageLabel,
               };
             } else {
               const userPrescription = userAnswers[q.id] || 'Sem resposta enviada';
@@ -1433,6 +1464,7 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
                 userPrescription,
                 idealPrescription: q.idealPrescription,
                 evaluationCriteria: q.evaluationCriteria,
+                stageLabel,
               };
             }
           });
@@ -1447,6 +1479,7 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
                 chapterId: bedQs[0]?.chapterId,
                 chapterTitle: bed.chapterTitle,
                 mcqResults,
+                priorStageHistory,
                 prescriptions: prescriptionsPayload,
               }),
             });
@@ -1695,13 +1728,18 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
         }
       }
 
-      // Sum total points across all evaluated questions
-      let totalPoints = 0;
-      questions.forEach((q) => {
-        totalPoints += evaluations[q.id]?.score || 0;
-      });
-      const maxPoints = Math.max(1, questions.length * 10);
-      const finalScore = Math.round((totalPoints / maxPoints) * 100) / 10; // 0.0 to 10.0
+      // Compute final score (Plantão uses 70% clinical w/ Q5 mitigation + 30% MCQs; Simulado keeps simple average)
+      let finalScore: number;
+      if (isPlantao) {
+        finalScore = computePlantaoShiftMetrics(questions, beds, evaluations).finalScore;
+      } else {
+        let totalPoints = 0;
+        questions.forEach((q) => {
+          totalPoints += evaluations[q.id]?.score || 0;
+        });
+        const maxPoints = Math.max(1, questions.length * 10);
+        finalScore = Math.round((totalPoints / maxPoints) * 100) / 10; // 0.0 to 10.0
+      }
 
       // Build evaluationsSummary for preceptor report
       const evaluationsSummary = questions.map((q) => {
@@ -1751,91 +1789,6 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
 
       const { data: { user } } = await supabase.auth.getUser();
 
-      if (user) {
-        if (isPlantao && beds.length > 0) {
-          for (const bed of beds) {
-            const bedQs = questions.filter(
-              (q) => (bed.questionIds || []).includes(q.id) || bed.bonusQuestionId === q.id
-            );
-            let bedPoints = 0;
-            bedQs.forEach((q) => {
-              bedPoints += evaluations[q.id]?.score || 0;
-            });
-            const bedAvgScore = bedQs.length > 0 ? bedPoints / bedQs.length : 0;
-
-            const { data: stat } = await supabase
-              .from('chapter_review_stats')
-              .select('*')
-              .eq('user_id', user.id)
-              .eq('chapter_id', bed.chapterId)
-              .single();
-
-            const update = calculateFSRSUpdate(stat, bedAvgScore);
-
-            await supabase.from('chapter_review_stats').upsert({
-              user_id: user.id,
-              chapter_id: bed.chapterId,
-              ...update,
-            });
-
-            await fetch('/api/recommendations/events', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                recommendedChapterId: bed.chapterId,
-                selectedChapterId: bed.chapterId,
-                surface: 'plantao',
-                mode: 'remediation',
-                prioritySnapshot: { score: bedAvgScore },
-                action: 'completed',
-              }),
-            }).catch(() => {});
-          }
-        } else if (Array.isArray(testRecord?.chapter_ids)) {
-          for (const chapterId of testRecord.chapter_ids) {
-            const chapterQuestions = questions.filter((q) => q.chapterId === chapterId);
-            let chapterScore: number;
-            if (chapterQuestions.length > 0) {
-              let chapterPoints = 0;
-              chapterQuestions.forEach((q) => {
-                chapterPoints += evaluations[q.id]?.score || 0;
-              });
-              chapterScore = Math.round((chapterPoints / (chapterQuestions.length * 10)) * 100) / 10;
-            } else {
-              chapterScore = finalScore;
-            }
-
-            const { data: stat } = await supabase
-              .from('chapter_review_stats')
-              .select('*')
-              .eq('user_id', user.id)
-              .eq('chapter_id', chapterId)
-              .single();
-
-            const update = calculateFSRSUpdate(stat, chapterScore);
-
-            await supabase.from('chapter_review_stats').upsert({
-              user_id: user.id,
-              chapter_id: chapterId,
-              ...update,
-            });
-
-            await fetch('/api/recommendations/events', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                recommendedChapterId: chapterId,
-                selectedChapterId: chapterId,
-                surface: 'dashboard',
-                mode: 'remediation',
-                prioritySnapshot: { score: chapterScore },
-                action: 'completed',
-              }),
-            }).catch(() => {});
-          }
-        }
-      }
-
       // Update test record in Supabase
       await supabase
         .from('tests')
@@ -1849,116 +1802,42 @@ export default function TakeTestPage({ params }: { params: Promise<{ id: string 
         .eq('id', testId);
 
       if (user) {
-        await recordActivityAndAwardXP(supabase, user.id, {
-          type: isPlantao ? 'plantao_complete' : 'test_complete',
-          plantaoScore: finalScore,
-        }).catch(() => {});
-
-        // Persist multiple choice answers into user_question_history and question_bank (R2 & R3)
-        const mcqQuestions = questions.filter(
-          (q) => q.type === 'multiple_choice' && evaluations[q.id]
-        );
-
-        for (const q of mcqQuestions) {
-          const targetQId = q.bankQuestionId || (typeof (q.id as unknown) === 'string' ? String(q.id) : null);
-          if (!targetQId) continue;
-
-          const evalObj = evaluations[q.id];
-          const isCorrect = Boolean(evalObj?.isCorrect);
-          const qChapterId = String(q.chapterId || (Array.isArray(testRecord?.chapter_ids) ? testRecord.chapter_ids[0] : '1'));
-          const nowIso = new Date().toISOString();
-
-          try {
-            // 1. Upsert into user_question_history
-            const { data: existingHist } = await supabase
-              .from('user_question_history')
-              .select('*')
-              .eq('user_id', user.id)
-              .eq('question_id', targetQId)
-              .maybeSingle();
-
-            const timesAnswered = (existingHist?.times_answered || 0) + 1;
-            const timesCorrect = (existingHist?.times_correct || 0) + (isCorrect ? 1 : 0);
-
-            await supabase.from('user_question_history').upsert(
-              {
-                user_id: user.id,
-                question_id: targetQId,
-                chapter_id: qChapterId,
-                last_is_correct: isCorrect,
-                times_answered: timesAnswered,
-                times_correct: timesCorrect,
-                last_answered_at: nowIso,
-              },
-              { onConflict: 'user_id,question_id' }
-            );
-
-            // 2. Increment question_bank usage statistics
-            const { data: qbRow } = await supabase
-              .from('question_bank')
-              .select('times_shown, times_correct, times_incorrect')
-              .eq('id', targetQId)
-              .maybeSingle();
-
-            if (qbRow) {
-              const shown = (qbRow.times_shown || 0) + 1;
-              const correct = (qbRow.times_correct || 0) + (isCorrect ? 1 : 0);
-              const incorrect = (qbRow.times_incorrect || 0) + (isCorrect ? 0 : 1);
-              const avgScore = Number(((correct / shown) * 10).toFixed(2));
-
-              await supabase
-                .from('question_bank')
-                .update({
-                  times_shown: shown,
-                  times_correct: correct,
-                  times_incorrect: incorrect,
-                  avg_score: avgScore,
-                  updated_at: nowIso,
-                })
-                .eq('id', targetQId);
-            }
-          } catch (histErr) {
-            console.warn('Erro ao persistir histórico de questão no banco:', histErr);
-          }
-        }
-
-        // Save error pattern tags into error_pattern_tags table
-        const errorPatternRows: any[] = [];
-        questions.forEach((q) => {
-          const evalObj = evaluations[q.id];
-          const tags = evalObj?.evaluation?.errorTags;
-          if (tags && Array.isArray(tags)) {
-            tags.forEach((tag: any) => {
-              if (tag.competency) {
-                errorPatternRows.push({
-                  user_id: user.id,
-                  test_id: testId,
-                  question_id: q.id,
-                  chapter_id: q.chapterId || (Array.isArray(testRecord?.chapter_ids) ? testRecord.chapter_ids[0] : 1),
-                  competency: tag.competency,
-                  severity: tag.severity || 'moderado',
-                  error_description: tag.description || 'Erro em prescrição/conduta',
-                });
-              }
-            });
-          } else if (q.type === 'multiple_choice' && evalObj && !evalObj.isCorrect) {
-            errorPatternRows.push({
-              user_id: user.id,
-              test_id: testId,
-              question_id: q.id,
-              chapter_id: q.chapterId || (Array.isArray(testRecord?.chapter_ids) ? testRecord.chapter_ids[0] : 1),
-              competency: 'diagnostico',
-              severity: 'moderado',
-              error_description: `Erro na questão de múltipla escolha: ${q.vignette ? q.vignette.slice(0, 100) : ''}`,
-            });
-          }
+        await persistCompletedTestTelemetry({
+          supabase,
+          userId: user.id,
+          testId,
+          isPlantao,
+          finalScore,
+          questions,
+          evaluations,
+          beds,
+          chapterIds: Array.isArray(testRecord?.chapter_ids) ? testRecord.chapter_ids : [],
+          alreadyPersistedTelemetry: false,
         });
 
-        if (errorPatternRows.length > 0) {
-          try {
-            await supabase.from('error_pattern_tags').insert(errorPatternRows);
-          } catch (e) {
-            console.warn('Failed to insert error pattern tags:', e);
+        if (Array.isArray(testRecord?.chapter_ids)) {
+          for (const chapterId of testRecord.chapter_ids) {
+            const chapterQuestions = questions.filter((q) => q.chapterId === chapterId);
+            let chapterScore = finalScore;
+            if (chapterQuestions.length > 0) {
+              let chapterPoints = 0;
+              chapterQuestions.forEach((q) => {
+                chapterPoints += evaluations[q.id]?.score || 0;
+              });
+              chapterScore = Math.round((chapterPoints / (chapterQuestions.length * 10)) * 100) / 10;
+            }
+            await fetch('/api/recommendations/events', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                recommendedChapterId: chapterId,
+                selectedChapterId: chapterId,
+                surface: 'dashboard',
+                mode: 'remediation',
+                prioritySnapshot: { score: chapterScore },
+                action: 'completed',
+              }),
+            }).catch(() => {});
           }
         }
       }

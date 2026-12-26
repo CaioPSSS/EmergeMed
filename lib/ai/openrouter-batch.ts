@@ -1,7 +1,7 @@
 /**
  * OpenRouter Batch API Client & Budget Ledger Service
- * - Evaluations & Nightly Generation: openai/gpt-6.2-sol:batch ($1.00/1M prompt, $5.00/1M completion)
- * - Preceptorship Synthesis / Lesson: deepseek/deepseek-v4.1-flash-1017:batch ($0.035/1M prompt, $0.149/1M completion)
+ * - Evaluations, Preceptorship Synthesis & Nightly Generation: openai/gpt-6.2-sol:batch ($1.00/1M prompt, $5.00/1M completion)
+ * - Fallback: openai/gpt-6.1-terra:batch ($0.50/1M prompt, $2.50/1M completion)
  * Enforces Smooth Gradual Regeneration Hard Budget Caps ($0.15/day, $4.50/month)
  * ONLY on nightly asynchronous clinical case / MCQ generation ('nightly_generation').
  * Plantão batch corrections ('plantao_correction') are exempt from budget caps.
@@ -11,6 +11,8 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { SYSTEM_PROMPT_PLANTAO_FEEDBACK } from '@/lib/ai/prompts';
+import { buildPlantaoPreceptorPromptPayload } from '@/lib/plantao/feedback-builder';
+import { computePlantaoShiftMetrics } from '@/lib/plantao/scoring';
 import { fixMojibake } from '@/lib/text-sanitizer';
 
 // ============================================================================
@@ -19,14 +21,9 @@ import { fixMojibake } from '@/lib/text-sanitizer';
 
 export const BATCH_MODEL = 'openai/gpt-6.2-sol:batch';
 export const BATCH_SUBMISSION_MODEL = 'openai/gpt-6.2-sol';
-export const FEEDBACK_BATCH_MODEL = 'deepseek/deepseek-v4.1-flash-1017:batch';
-export const FEEDBACK_BATCH_SUBMISSION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
-// Together AI's batch endpoint rejects DeepSeek V4.1 1017 submissions ("Failed to submit batch to provider.");
-// restrict batch routing to Ambient / Sail Research using OpenRouter's batch-valid `provider.only` schema.
-export const FEEDBACK_BATCH_PROVIDER_PREFERENCES: OpenRouterBatchProviderPreferences = {
-  only: ['ambient', 'sail-research'],
-  allow_fallbacks: false,
-};
+export const FEEDBACK_BATCH_MODEL = 'openai/gpt-6.2-sol:batch';
+export const FEEDBACK_BATCH_SUBMISSION_MODEL = 'openai/gpt-6.2-sol';
+export const FEEDBACK_BATCH_PROVIDER_PREFERENCES: OpenRouterBatchProviderPreferences | undefined = undefined;
 export const BATCH_DEFAULT_ENDPOINT = '/v1/chat/completions';
 export const PROMPT_TOKEN_PRICE_PER_M = 1.00;
 export const COMPLETION_TOKEN_PRICE_PER_M = 5.00;
@@ -994,7 +991,7 @@ export function createBedEvaluationBatchItem({
 }
 
 /**
- * Builds a standardized BatchRequestItem for shift preceptorship synthesis (DeepSeek V4.1 1017).
+ * Builds a standardized BatchRequestItem for shift preceptorship synthesis (GPT-6.2 Sol).
  */
 export function createFeedbackBatchItem({
   testId,
@@ -1012,6 +1009,7 @@ export function createFeedbackBatchItem({
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '_')
     .slice(0, 64);
+  const isGpt6 = normalizeBatchModelSlug(FEEDBACK_BATCH_MODEL).startsWith('openai/gpt-6');
   return {
     custom_id: customId,
     method: 'POST',
@@ -1022,7 +1020,7 @@ export function createFeedbackBatchItem({
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.4,
+      ...(isGpt6 ? {} : { temperature: 0.4 }),
       reasoning: { effort: 'medium' },
       max_tokens: 10000,
     },
@@ -1120,104 +1118,39 @@ export async function dispatchPlantaoFeedbackBatch({
       }
     }
 
-    let bookContext = '';
-    if (Object.keys(chapterTexts).length > 0) {
-      bookContext =
-        '\n\nTEXTO DOS CAPÍTULOS DA 20ª EDIÇÃO (FONTE DIDÁTICA PARA EMBASAR A AULA — NÃO REAVALIE NEM ALTERE AS NOTAS E VEREDITOS DO AVALIADOR SÊNIOR):\n' +
-        Object.entries(chapterTexts)
-          .map(([id, text]) => `--- TEXTO DO CAPÍTULO ${id} ---\n${fixMojibake(text || '')}`)
-          .join('\n\n');
-    }
-
-    // 4. Prepare evaluations and summary
+    // 4. Prepare authoritative evaluations, bed-grouped prompt & weighted score (70/30)
     const currentEvaluations = evaluations || targetRecord.results || {};
     const questions = (targetRecord.questions as any[]) || [];
+    const shiftMetrics = computePlantaoShiftMetrics(questions, plantaoData.beds || [], currentEvaluations);
 
-    let summaryText = '';
-    if (Array.isArray(evaluationsSummary)) {
-      summaryText = evaluationsSummary
-        .map(
-          (item: any, idx: number) => `
---- QUESTÃO / LEITO ${idx + 1}: ${item.questionTitle || `Item ${idx + 1}`} ---
-- Pontuação / Veredito (Autoritativo — Avaliador Sênior GPT-6.2 Sol): ${item.score}/10 ${item.verdict ? `(${item.verdict})` : ''}
-- Caso Clínico Completo: ${item.vignette || ''}
-- Resposta do Médico: "${item.userAnswer || ''}"
-${item.idealAnswer ? `- Gabarito Esperado: "${item.idealAnswer}"` : ''}
-${item.strengths && item.strengths.length > 0 ? `- Pontos Fortes Notados: ${item.strengths.join('; ')}` : ''}
-${item.improvements && item.improvements.length > 0 ? `- Pontos de Melhoria Decididos: ${item.improvements.join('; ')}` : ''}
-${item.errorTags && item.errorTags.length > 0 ? `- Error Tags: ${item.errorTags.map((t: any) => (typeof t === 'string' ? t : `[${t.severity}/${t.competency}] ${t.description}`)).join('; ')}` : ''}
-${item.detailedFeedback ? `- Análise Técnica do Avaliador Sênior: ${item.detailedFeedback}` : ''}
-`
-        )
-        .join('\n');
-    } else if (typeof evaluationsSummary === 'string') {
-      summaryText = evaluationsSummary;
-    } else {
-      summaryText = questions
-        .map((q: any, idx: number) => {
-          const res = currentEvaluations[q.id];
-          const ev = res?.evaluation || {};
-          const errorTagsStr = Array.isArray(ev.errorTags) && ev.errorTags.length > 0
-            ? ev.errorTags.map((t: any) => (typeof t === 'string' ? t : `[${t.severity}/${t.competency}] ${t.description}`)).join('; ')
-            : '';
-          const impStr = Array.isArray(ev.improvements) && ev.improvements.length > 0
-            ? ev.improvements.join('; ')
-            : '';
-          const verifStr = Array.isArray(ev.verification?.items) && ev.verification.items.length > 0
-            ? ev.verification.items.map((v: any) => `${v.item}: ${v.status}${v.rationale ? ` (${v.rationale})` : ''}`).join('; ')
-            : '';
-          return `
---- QUESTÃO ${idx + 1} (${q.type}): ${q.chapterTitle || ''} ---
-- Pontuação / Veredito (Autoritativo — GPT-6.2 Sol): ${res?.score ?? 'N/A'}/10 ${ev.verdict ? `(${ev.verdict})` : ''}
-- Caso Clínico: ${q.vignette || ''}
-- Resposta: ${typeof res?.userPrescription === 'string' ? res.userPrescription : JSON.stringify(targetRecord.answers?.[q.id] || '')}
-${ev.idealPrescription ? `- Conduta de Referência: ${ev.idealPrescription}` : ''}
-${impStr ? `- Pontos de Melhoria Decididos: ${impStr}` : ''}
-${errorTagsStr ? `- Error Tags: ${errorTagsStr}` : ''}
-${ev.detailedFeedback ? `- Análise Técnica do Avaliador Sênior: ${ev.detailedFeedback}` : ''}
-${verifStr ? `- Verificação Web (Disputas): ${verifStr}` : ''}
-`;
-        })
-        .join('\n');
-    }
+    const effectiveScore =
+      typeof overallScore === 'number' && !Number.isNaN(overallScore) && overallScore > 0
+        ? overallScore
+        : shiftMetrics.finalScore;
 
-    // 5. Calculate effectiveScore
-    let effectiveScore = typeof overallScore === 'number' ? overallScore : 0;
-    if (typeof overallScore !== 'number') {
-      if (typeof targetRecord.score === 'number' && targetRecord.score > 0) {
-        effectiveScore = targetRecord.score;
-      } else if (questions.length > 0) {
-        let totalPoints = 0;
-        questions.forEach((q: any) => {
-          totalPoints += currentEvaluations[q.id]?.score || 0;
-        });
-        const maxPoints = questions.length * 10;
-        effectiveScore = Math.round((totalPoints / maxPoints) * 100) / 10;
-      }
-    }
+    // Always build the bed-grouped prompt directly from authoritative testRecord.results + beds
+    // so improvements, errorTags, detailedFeedback, and web verifications are never dropped post-Q5.
+    const builtPayload =
+      typeof evaluationsSummary === 'string' && evaluationsSummary.trim().length > 0 && questions.length === 0
+        ? {
+            effectiveScore,
+            userPrompt: `PASSAGEM DE PLANTÃO NOTURNO — SALA VERMELHA DA UPA\nNota Final: ${effectiveScore.toFixed(1)} / 10.0\n\n${evaluationsSummary}\n\nGere o Feedback de Passagem de Plantão Noturno em Markdown.`,
+          }
+        : buildPlantaoPreceptorPromptPayload({
+            testRecord: targetRecord,
+            questions,
+            evaluations: currentEvaluations,
+            overallScore: effectiveScore,
+            chapterTexts,
+          });
 
-    // 6. User Prompt for Preceptorship Feedback
-    const userPrompt = `AVALIAÇÃO DE PLANTÃO NOTURNO NA SALA VERMELHA DE UPA:
-Nota Final do Aluno: ${effectiveScore.toFixed(1)} / 10.0
-Total de Questões/Leitos: ${targetRecord.total_questions || (Array.isArray(evaluationsSummary) ? evaluationsSummary.length : questions.length)}
-
-DESEMPENHO DETALHADO POR QUESTÃO / LEITO (ATENÇÃO: LEIA O CASO CLÍNICO COMPLETO DE CADA QUESTÃO, POIS VÁRIAS QUESTÕES DESCREVEM A EVOLUÇÃO DO PACIENTE APÓS TRATAMENTO INICIAL):
-${summaryText}
-${bookContext}
-
-REGRAS OBRIGATÓRIAS PARA O FEEDBACK GERAL:
-1. Mantenha coerência com as avaliações individuais dos leitos. Se uma questão foi avaliada como "Adequada" ou obteve boa nota, priorize a seção de pontos críticos para os erros reais cometidos nas questões com nota mais baixa.
-2. Preste atenção estrita aos dados de EVOLUÇÃO da vinheta (ex: desfechos de choque, PCR revertida, estabilização alcançada).
-3. Baseie as explicações nos protocolos e no texto dos capítulos do livro fornecidos acima.
-
-Gere o Feedback de Passagem de Plantão Noturno em Markdown.
-Responda diretamente em Markdown sem blocos de código JSON.`;
+    const userPrompt = builtPayload.userPrompt;
 
     // 7. Request item
     const batchRequests: BatchRequestItem[] = [
       createFeedbackBatchItem({
         testId,
-        overallScore: effectiveScore,
+        overallScore: builtPayload.effectiveScore,
         systemPrompt: SYSTEM_PROMPT_PLANTAO_FEEDBACK,
         userPrompt,
       }),
@@ -1244,7 +1177,7 @@ Responda diretamente em Markdown sem blocos de código JSON.`;
           resolvedApiKey.startsWith('mock') ||
           process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-    // 9. Submit synthesis batch using DeepSeek V4.1 Flash 1017 anchored on GPT-6.2 Sol verdicts
+    // 9. Submit synthesis batch using GPT-6.2 Sol anchored on bed-grouped evaluations
     const submission = await submitOpenRouterBatch(
       batchRequests,
       resolvedApiKey,

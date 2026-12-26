@@ -298,7 +298,7 @@ async function runTests() {
 
     assert.strictEqual(outcome.updated, true);
     assert.strictEqual(outcome.status, 'completed');
-    assert.strictEqual(outcome.score, 9.0, 'Média de (10 + 8) / 2 = 9.0');
+    assert.strictEqual(outcome.score, 8.6, 'Nota ponderada 70/30 de (8.0 clínica * 0.7 + 10.0 MCQ * 0.3) = 8.6');
     assert.ok(outcome.results?.generalFeedback, 'Deve conter o parecer geral do preceptor');
 
     const updatedTest = supabase._testsDB['test-autochain-05'];

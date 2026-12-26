@@ -77,9 +77,13 @@ export async function POST(request: Request) {
       const weightMatch = originalVignette.match(/(\d{2,3})\s*kg\b/i);
       const patientWeight = weightMatch ? parseInt(weightMatch[1], 10) : 70;
       const allCalcs: any[] = [];
-      for (const err of errorsContext) {
+      for (let eIdx = 0; eIdx < errorsContext.length; eIdx++) {
+        const err = errorsContext[eIdx];
         if (err.userText) {
           const calcs = parsePrescriptionDrugs(err.userText, patientWeight);
+          calcs.forEach((c) => {
+            c.stageContext = `ETAPA ${eIdx + 1}`;
+          });
           allCalcs.push(...calcs);
         }
       }

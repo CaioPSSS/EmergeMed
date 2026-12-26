@@ -61,6 +61,48 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
               {children}
             </h3>
           ),
+          h4: ({ children }) => (
+            <h4
+              style={{
+                fontSize: '0.96rem',
+                fontWeight: 700,
+                color: '#7dd3fc',
+                marginTop: '12px',
+                marginBottom: '6px',
+                lineHeight: 1.45,
+              }}
+            >
+              {children}
+            </h4>
+          ),
+          h5: ({ children }) => (
+            <h5
+              style={{
+                fontSize: '0.93rem',
+                fontWeight: 700,
+                color: '#e2e8f0',
+                marginTop: '10px',
+                marginBottom: '6px',
+                lineHeight: 1.45,
+              }}
+            >
+              {children}
+            </h5>
+          ),
+          h6: ({ children }) => (
+            <h6
+              style={{
+                fontSize: '0.92rem',
+                fontWeight: 700,
+                color: '#bae6fd',
+                marginTop: '10px',
+                marginBottom: '6px',
+                lineHeight: 1.45,
+              }}
+            >
+              {children}
+            </h6>
+          ),
           p: ({ children }) => (
             <p
               style={{

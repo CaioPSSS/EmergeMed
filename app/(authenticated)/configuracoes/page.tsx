@@ -483,8 +483,8 @@ export default function ConfiguracoesPage() {
 
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #a855f7' }}>
               <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.82rem' }}>CLINICAL_FEEDBACK</div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>deepseek/deepseek-v4.1-flash-1017</strong></div>
-              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Síntese ancorada no Sol</div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', marginTop: '2px' }}>Primário: <strong>openai/gpt-6.2-sol</strong></div>
+              <div style={{ color: 'var(--text-subtle)', fontSize: '0.76rem' }}>Preceptor Chefe v2 (por leito)</div>
             </div>
 
             <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '12px', borderRadius: '10px', borderLeft: '3px solid #f59e0b' }}>
@@ -523,7 +523,7 @@ export default function ConfiguracoesPage() {
               <Clock size={20} color="#a855f7" /> Histórico de Lotes Assíncronos (OpenRouter Batch API)
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '4px' }}>
-              Execuções noturnas com o modelo <code>openai/gpt-6.2-sol:batch</code> ($1.00 / $5.00 por 1M tokens — 50% off, Plano Suave $0.15/dia · $4.50/mês) e síntese em <code>deepseek/deepseek-v4.1-flash-1017:batch</code>.
+              Execuções noturnas e síntese de preceptoria com o modelo <code>openai/gpt-6.2-sol:batch</code> ($1.00 / $5.00 por 1M tokens — 50% off, Plano Suave $0.15/dia · $4.50/mês).
             </p>
           </div>
 

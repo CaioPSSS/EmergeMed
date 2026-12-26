@@ -4,11 +4,12 @@
  * Arquitetura Híbrida Padrão-Ouro:
  * - openai/gpt-6.2-sol ($2.00 in / $10.00 out sync | $1.00 / $5.00 batch):
  *   Autoridade clínica máxima (reasoning effort: 'medium') para geração de casos/MCQs,
- *   avaliação rigorosa de prescrições/ventilador e verificação de itens em disputa.
+ *   avaliação rigorosa de prescrições/ventilador, verificação de itens em disputa
+ *   e síntese/aula final de Preceptoria (Passagem de Plantão Noturno).
  * - openai/gpt-6.1-terra ($1.00 in / $5.00 out sync | $0.50 / $2.50 batch):
  *   Contingência clínica de alta precisão.
  * - deepseek/deepseek-v4.1-flash-1017 ($0.045 in / $0.25 out sync | $0.035 / $0.149 batch):
- *   Exclusivamente para síntese/aula final de preceptoria ancorada nas decisões do GPT-6.2 Sol.
+ *   Fallback secundário econômico.
  * - xiaomi/mimo-v2.6-flash ($0.14 in / $0.28 out):
  *   Ultrarrápido (~1,8s, sem reasoning oculto) para ditado de voz e extração de PDF.
  */
@@ -28,11 +29,11 @@ export const AI_TASK_PROFILES = {
     'deepseek/deepseek-v4.1-flash-1017',
   ],
 
-  // Síntese / aula de preceptoria baseada estritamente no julgamento do GPT-6.2 Sol
+  // Síntese / aula de preceptoria (Preceptor Chefe v2 — GPT-6.2 Sol agrupado por leitos)
   CLINICAL_FEEDBACK: [
-    'deepseek/deepseek-v4.1-flash-1017',
-    'deepseek/deepseek-v4.1-flash',
     'openai/gpt-6.2-sol',
+    'openai/gpt-6.1-terra',
+    'deepseek/deepseek-v4.1-flash-1017',
   ],
 
   // Extração e estruturação de capítulos de PDF / texto bruto

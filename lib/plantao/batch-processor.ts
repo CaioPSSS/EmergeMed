@@ -16,8 +16,8 @@ import {
 import { collectDeteriorationErrors } from '@/lib/ai/adverse-trigger';
 import { parsePrescriptionDrugs, formatDrugFactsForPrompt } from '@/lib/ai/drug-math-validator';
 import { fixMojibake } from '@/lib/text-sanitizer';
-import { calculateFSRSUpdate } from '@/lib/spaced-repetition';
-import { recordActivityAndAwardXP } from '@/lib/gamification-engine';
+import { computePlantaoShiftMetrics } from '@/lib/plantao/scoring';
+import { persistCompletedTestTelemetry } from '@/lib/plantao/finalize-telemetry';
 
 const IN_FLIGHT_BATCHES = new Set<string>();
 
@@ -448,9 +448,13 @@ export async function processPlantaoBatchCheck({
             (weightMatch ? parseInt(weightMatch[1], 10) : 70);
 
           const allCalcs: any[] = [];
-          for (const err of errorsContext) {
+          for (let eIdx = 0; eIdx < errorsContext.length; eIdx++) {
+            const err = errorsContext[eIdx];
             if (err.userText) {
               const calcs = parsePrescriptionDrugs(err.userText, patientWeight);
+              calcs.forEach((c) => {
+                c.stageContext = `ETAPA ${eIdx + 1}`;
+              });
               allCalcs.push(...calcs);
             }
           }
@@ -652,56 +656,30 @@ export async function processPlantaoBatchCheck({
         generalFeedback,
       };
 
-      // Compute final overall shift score (0.0 to 10.0)
-      let totalPoints = 0;
+      // Compute final overall shift score using 70% clinical (with Q5 mitigation) / 30% MCQs
       const questions = (testRecord.questions as any[]) || [];
-      questions.forEach((q: any) => {
-        totalPoints += updatedResults[q.id]?.score || 0;
-      });
-      const maxPoints = (questions.length || 1) * 10;
-      const finalScore = Math.round((totalPoints / maxPoints) * 100) / 10;
-
-      // FSRS Spaced Repetition Updates for Beds
       const beds = plantaoData.beds || [];
-      for (const bed of beds) {
-        if (!bed.chapterId) continue;
-        const bedQs = questions.filter(
-          (q: any) => (bed.questionIds || []).includes(q.id) || bed.bonusQuestionId === q.id
-        );
-        let bedPoints = 0;
-        bedQs.forEach((q: any) => {
-          bedPoints += updatedResults[q.id]?.score || 0;
-        });
-        const bedAvgScore = bedQs.length > 0 ? bedPoints / bedQs.length : 0;
+      const shiftMetrics = computePlantaoShiftMetrics(questions, beds, updatedResults);
+      const finalScore = shiftMetrics.finalScore;
 
-        try {
-          const { data: stat } = await supabase
-            .from('chapter_review_stats')
-            .select('*')
-            .eq('user_id', testRecord.user_id)
-            .eq('chapter_id', bed.chapterId)
-            .maybeSingle();
-
-          const update = calculateFSRSUpdate(stat, bedAvgScore);
-          await supabase.from('chapter_review_stats').upsert({
-            user_id: testRecord.user_id,
-            chapter_id: bed.chapterId,
-            ...update,
-          });
-        } catch (fsrsErr) {
-          console.warn('[BatchProcessor] FSRS update error:', fsrsErr);
-        }
-      }
-
-      // Award Gamification XP
-      await recordActivityAndAwardXP(supabase, testRecord.user_id, {
-        type: 'plantao_complete',
-        plantaoScore: finalScore,
-      }).catch((xpErr) => console.warn('[BatchProcessor] XP award error:', xpErr));
+      // Persist FSRS (weighted 70/30), MCQ anti-repetition history, error_pattern_tags & XP
+      const telemetryResult = await persistCompletedTestTelemetry({
+        supabase,
+        userId: testRecord.user_id,
+        testId: testRecord.id,
+        isPlantao: true,
+        finalScore,
+        questions,
+        evaluations: updatedResults,
+        beds,
+        chapterIds: testRecord.chapter_ids || [],
+        alreadyPersistedTelemetry: Boolean(plantaoData.telemetryPersistedAt),
+      });
 
       const updatedPlantaoData = {
         ...plantaoData,
         feedbackCompletedAt: nowIso,
+        telemetryPersistedAt: plantaoData.telemetryPersistedAt || telemetryResult.persistedAt,
         status: 'completed',
       };
 

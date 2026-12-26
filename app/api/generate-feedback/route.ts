@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { generateGeneralFeedbackWithAI, QuestionItem } from '@/lib/ai/openrouter';
+import { generateGeneralFeedbackWithAI } from '@/lib/ai/openrouter';
+import { buildPlantaoPreceptorPromptPayload } from '@/lib/plantao/feedback-builder';
 
 export async function POST(request: Request) {
   try {
@@ -44,14 +45,14 @@ export async function POST(request: Request) {
       .single();
 
     const apiKey = settings?.openrouter_api_key || process.env.OPENROUTER_API_KEY;
-    // Route to specialized CLINICAL_FEEDBACK profile: deepseek/deepseek-v4.1-flash-1017 (sintese didatica ancorada no julgamento do GPT-6.2 Sol)
-    const feedbackModel = 'deepseek/deepseek-v4.1-flash-1017';
-    const fallbackModel = 'deepseek/deepseek-v4.1-flash';
+    // Route to CLINICAL_FEEDBACK profile: openai/gpt-6.2-sol (Preceptor Chefe v2 agrupado por leitos)
+    const feedbackModel = settings?.prescription_model || 'openai/gpt-6.2-sol';
+    const fallbackModel = settings?.fallback_model || 'openai/gpt-6.1-terra';
 
-    // 2. Fetch test record to get chapter_ids for book reference text and test mode
+    // 2. Fetch full test record for chapter texts, questions, answers, beds and authoritative results
     const { data: testRecord, error: testFetchErr } = await supabase
       .from('tests')
-      .select('results, chapter_ids, mode')
+      .select('results, chapter_ids, mode, questions, answers, plantao_data, score, total_questions')
       .eq('id', testId)
       .eq('user_id', user.id)
       .single();
@@ -97,18 +98,32 @@ export async function POST(request: Request) {
       };
     });
 
+    // Build authoritative bed-grouped prompt for Plantão mode
+    const isPlantaoMode = testRecord?.mode === 'plantao';
+    const prebuiltPlantao =
+      isPlantaoMode && Array.isArray(testRecord?.questions) && testRecord.questions.length > 0
+        ? buildPlantaoPreceptorPromptPayload({
+            testRecord,
+            questions: testRecord.questions,
+            evaluations: storedResults,
+            overallScore,
+            chapterTexts,
+          })
+        : null;
+
     // 3. Generate general feedback markdown via AI with full chapter texts and mode context
-    // Conforme instrução do usuário: apenas usar busca web se for estritamente necessário (ausência do texto do livro)
+    // Apenas usar busca web se for estritamente necessário (ausência do texto do livro)
     const generalFeedback = await generateGeneralFeedbackWithAI({
       apiKey,
       model: feedbackModel,
       fallbackModel,
-      overallScore,
-      totalQuestions: enrichedSummary.length,
+      overallScore: prebuiltPlantao ? prebuiltPlantao.effectiveScore : overallScore,
+      totalQuestions: prebuiltPlantao ? prebuiltPlantao.questionsCount : enrichedSummary.length,
       evaluationsSummary: enrichedSummary,
       chapterTexts,
       mode: (testRecord?.mode as 'simulado' | 'plantao') || 'simulado',
       enableWebSearch: !hasBookContext,
+      prebuiltUserPrompt: prebuiltPlantao?.userPrompt,
     });
 
     const updatedResults = {

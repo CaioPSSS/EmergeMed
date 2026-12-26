@@ -170,11 +170,15 @@ export async function POST(request: Request) {
         continue;
       }
 
-      // Pre-compute mathematical dosage calculations via drug-math-validator.ts
+      // Pre-compute mathematical dosage calculations via drug-math-validator.ts (scoped by stage)
       const bedCalculations: DrugCalculation[] = [];
-      for (const p of prescriptions) {
+      for (let pIdx = 0; pIdx < prescriptions.length; pIdx++) {
+        const p = prescriptions[pIdx];
         if (p.type !== 'ventilator' && p.userPrescription && p.userPrescription.trim()) {
           const calcs = parsePrescriptionDrugs(p.userPrescription, patientWeight);
+          calcs.forEach((c) => {
+            c.stageContext = `ETAPA ${pIdx + 1} (Q${p.id})`;
+          });
           bedCalculations.push(...calcs);
         }
       }
