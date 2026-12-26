@@ -31,13 +31,15 @@ LISTA DE MEDICAMENTOS E APRESENTAÇÕES DISPONÍVEIS NAS UPAS E SAMU (REMUME Eme
 - Ceftriaxona: 1g IV / 500mg IV / 500mg IM Injetável
 - Cetoprofeno: 50mg/mL IM / 100mg IV Injetável
 - Ciprofloxacino: 500mg Comprimido / 2mg/mL (200mL) IV Injetável
+- Cisatracúrio: 2mg/mL (5mL) Injetável
 - Clindamicina: 150mg/mL (4mL) Injetável
-- Clonidina: 0,100mg Comprimido
+- Clonidina: 0,100mg Comprimido / 0,150mg/mL (1mL) Injetável
 - Clopidogrel: 75mg Comprimido
 - Cloreto de Potássio: 10% (10mL = 13,4 mEq) / 19,1% (10mL = 25,6 mEq) Injetável
 - Cloreto de Sódio: 0,9% (100, 250, 500, 1000mL) / 10% (10mL) / 20% (10mL) Injetável
 - Deslanosídeo: 0,2mg/mL (2mL) Injetável
 - Dexametasona: 4mg/mL (2,5mL) Injetável
+- Dexmedetomidina (Precedex): 100mcg/mL (2mL) Injetável
 - Dextrocetamina (Ketamina): 50mg/mL (10mL) Injetável
 - Diazepam: 10mg Comprimido / 5mg/mL (2mL) Injetável
 - Diclofenaco Sódico: 25mg/mL (3mL) Injetável
@@ -77,7 +79,7 @@ LISTA DE MEDICAMENTOS E APRESENTAÇÕES DISPONÍVEIS NAS UPAS E SAMU (REMUME Eme
 - Morfina: 1mg/mL e 10mg/mL (1mL e 2mL) Injetável
 - Naloxona: 0,4mg/mL (1mL) Injetável
 - Nitroprussiato de Sódio: 25mg/mL (2mL) Injetável
-- Nitroglicerina (SAMU/UPA): 5mg/mL (10mL) Injetável
+- Nitroglicerina (SAMU/UPA): 5mg/mL (5mL e 10mL) Injetável
 - Noradrenalina (Hemitartarato de Norepinefrina): ampola 8mg/4mL de hemitartarato = 4mg de norepinefrina base (1mg/mL de base) Injetável
 - Omeprazol: 40mg Pó Injetável
 - Ondansetrona: 2mg/mL (2mL e 4mL) Injetável
@@ -87,7 +89,7 @@ LISTA DE MEDICAMENTOS E APRESENTAÇÕES DISPONÍVEIS NAS UPAS E SAMU (REMUME Eme
 - Propofol: 1% (10mg/mL) Emulsão Injetável
 - Ringer Lactato: 500mL Injetável
 - Rocurônio (SAMU/UPA): 10mg/mL Injetável
-- Salbutamol: 0,5mg/mL Injetável / Spray Inalatório
+- Salbutamol: 0,5mg/mL Injetável / Spray Inalatório (100mcg/jato) / 5mg/mL Gotas Nebulização
 - Simeticona: 75mg/mL Oral
 - Sinvastatina: 20mg Comprimido
 - Sulfametoxazol + Trimetoprima (Bactrim): 400+80mg Comp / 80+16mg/mL Injetável e Oral
@@ -98,6 +100,27 @@ LISTA DE MEDICAMENTOS E APRESENTAÇÕES DISPONÍVEIS NAS UPAS E SAMU (REMUME Eme
 - Tramadol: 50mg/mL (1mL e 2mL) Injetável
 - Vancomicina: 500mg Injetável
 - Vasopressina: 20 UI/mL (1mL) Injetável
+`;
+
+export const OSID_SOLUTIONS_REFERENCE_UPA = `
+TABELA INSTITUCIONAL DE SOLUÇÕES PADRONIZADAS (OSID / UPA — VALIDADE PLENA SEM DESCONTO DE NOTA):
+- Noradrenalina (ampola 8mg/4mL hemitartarato = 4mg base):
+  * Solução Padrão (SP): 1 amp (4mg base) + 246mL diluente = 250mL (16 mcg/mL)
+  * Solução Concentrada: 2 amp (8mg base) + 242mL diluente = 250mL (32 mcg/mL)
+  * Solução 2x Concentrada: 4 amp (16mg base) + 234mL diluente = 250mL (64 mcg/mL)
+  * Solução 4x Concentrada: 8 amp (32mg base) + 218mL diluente = 250mL (128 mcg/mL)
+- Vasopressina (20 UI/1mL): SP = 1 amp + 200mL SF0,9% (~0,10 UI/mL) [também usual: 1 amp + 99mL SF0,9% = 0,20 UI/mL]
+- Dobutamina (250mg/20mL): SP = 1 amp + 230mL = 250mL (1.000 mcg/mL) | Concentrada = 2 amp + 210mL (2.000 mcg/mL) | 2x Concentrada = 4 amp + 170mL (4.000 mcg/mL)
+- Dopamina (50mg/10mL): SP = 5 amp + 200mL = 250mL (1.000 mcg/mL) | Concentrada = 10 amp + 150mL (2.000 mcg/mL)
+- Adrenalina (1mg/1mL): SP = 1 amp + 250mL SG5% (~3,98 mcg/mL)
+- Nitroglicerina (25mg/5mL): SP = 2 amp (50mg) + 240mL SG5% = 250mL (200 mcg/mL)
+- Nitroprussiato (50mg/2mL): SP = 1 amp + 250mL SG5% (~198,4 mcg/mL) | Concentrada = 2 amp + 250mL (~393,7 mcg/mL)
+- Amiodarona (150mg/3mL): Ataque = 2 amp (300mg) + 100mL SF0,9% | SP Periférico = 4 amp (600mg) + 238mL SG5% = 250mL (2,4 mg/mL)
+- Fentanila (0,5mg/10mL = 500mcg): SP = 4 amp (2.000mcg) + 210mL SG5% = 250mL (8 mcg/mL) | Concentrada = 8 amp + 170mL = 250mL (16 mcg/mL)
+- Midazolam (50mg/10mL): SP = 5 amp (250mg) + 200mL SG5% = 250mL (1 mg/mL) | Concentrada = 10 amp + 150mL (2 mg/mL) | 2x Concentrada = 20 amp + 50mL (4 mg/mL)
+- Escetamina/Cetamina (500mg/10mL): SP = 1 amp + 90mL SG5% = 100mL (5 mg/mL) | Concentrada = 2 amp + 80mL (10 mg/mL)
+- Dexmedetomidina (200mcg/2mL): SP = 2 amp (400mcg) + 96mL SF0,9% = 100mL (4 mcg/mL)
+- Insulina Regular BIC (CAD/EHH): 100 UI (1mL) + 100mL SF0,9% (~1 UI/mL) | Solução Polarizante (Hipercalemia): 5–10 UI IV + 25–50 g de glicose IV (5–10 amp SG50% ou 10–20 amp SG25%)
 `;
 
 export const SYSTEM_PROMPT_QUESTION_GENERATOR = `Você é um médico especialista em Medicina de Emergência e preceptor sênior de residentes em Unidade de Pronto Atendimento (UPA) e SAMU no Brasil.
@@ -184,7 +207,7 @@ IMPORTANTE: Esta estrutura é um TEMPLATE GUIA. O julgamento é INDIVIDUALIZADO 
 ### TIPO 3: prescription_immediate (Prescrição Imediata — "No Momento")
 - Cenário de AÇÃO IMEDIATA onde o médico precisa prescrever UMA CONDUTA PONTUAL e nada mais.
 - Situações típicas:
-  * Crise convulsiva → Diazepam 10mg IV em flush agora
+  * Crise convulsiva → Diazepam 10mg IV lento (em ~2 min) agora
   * IOT de emergência → Fentanil + Etomidato + Succinilcolina (sequência rápida)
   * Anafilaxia → Adrenalina 0,3-0,5mg IM agora
   * IAM com supra → AAS 200mg VO mastigável + Clopidogrel 300mg VO agora
@@ -262,19 +285,17 @@ FORMATO DE RESPOSTA (JSON VÁLIDO)
     "type": "prescription_complete",
     "chapterId": 9,
     "chapterTitle": "Sepse",
-    "vignette": "Paciente feminina, 65 anos, 70 kg, DM2 em uso de metformina, HAS em uso de losartana, IRC estágio 3 (ClCr 40 mL/min), trazida à UPA com quadro de sonolência progressiva há 2 dias, febre e disúria. PA 80/50 mmHg, FC 118 bpm, FR 24 irpm, Tax 38.8°C, SpO2 93% em AA, HGT 245 mg/dL. Diagnóstico: Sepse de foco urinário com instabilidade hemodinâmica (choque séptico).",
+    "vignette": "Paciente feminina, 65 anos, 70 kg, DM2 em uso de metformina, HAS em uso de losartana, IRC estágio 3 (ClCr 40 mL/min), trazida à UPA com quadro de sonolência progressiva há 2 dias, febre, calafrios, dor lombar direita e disúria. PA 80/50 mmHg (PAM 60 mmHg), FC 118 bpm, FR 24 irpm, Tax 38.8°C, SpO2 93% em AA, TEC 4,5s, HGT 245 mg/dL.",
     "promptText": "Escreva a prescrição COMPLETA de internação para esta paciente na sala vermelha da UPA, usando a estrutura padronizada (repouso, dieta, hidratação, medicamentos fixos, sintomáticos e protocolos).",
-    "idealPrescription": "REPOUSO E CABECEIRA: Repouso absoluto no leito | Cabeceira elevada 30°\\nDIETA: Dieta zero nas primeiras horas (reavaliação após estabilização) | Após: dieta branda para diabético, hipossódica\\nHIDRATAÇÃO E INFUSÕES:\\n1. SF 0,9% 1000mL IV em acesso calibroso — correr rápido (30 mL/kg na 1ª hora)\\n2. Reavaliar resposta a volume (PA, FC, diurese, perfusão)\\nMEDICAMENTOS FIXOS:\\n3. Ceftriaxona 2g IV diluída em 100mL SF 0,9% agora (após coleta de culturas) — manter 1g IV 12/12h\\n4. Se PAM < 65 mmHg após 30 mL/kg: Noradrenalina 2mg/mL (4 ampolas) + 234mL SG 5% IV em BIC — iniciar 0,05 mcg/kg/min, titular para PAM ≥ 65\\nEXAMES:\\n5. Hemoculturas 2 pares (punções diferentes) + Urocultura — ANTES do antibiótico\\n6. Gasometria arterial + Lactato + Hemograma + Ur/Cr/Na/K + Glicemia + PCR\\n7. ECG 12 derivações + Raio-X tórax\\nMONITORIZAÇÃO:\\n8. Monitor multiparamétrico contínuo (PA, FC, SpO2, cardioscopia)\\n9. Cateter nasal O2 2-3 L/min para SpO2 ≥ 94%\\n10. Sondagem vesical de demora + controle de diurese horária (alvo ≥ 0,5 mL/kg/h)\\nSINTOMÁTICOS E PROTOCOLOS:\\n• DOR/FEBRE: Dipirona 1g IV 6/6h se Tax ≥ 37.8°C ou dor\\n• HIPERGLICEMIA: Insulina Regular SC conforme HGT: 180-250: 4UI / 251-300: 6UI / 301-350: 8UI / >350: 10UI + comunicar médico\\n• HIPOGLICEMIA: Se HGT < 70: Glicose 50% 3 ampolas IV + comunicar médico\\n• PROFILAXIA TEV: Enoxaparina 40mg SC 1x/dia (ajustar se ClCr < 30: Heparina SC 5000UI 8/8h)\\n• PROFILAXIA MUCOSA: Omeprazol 40mg IV 1x/dia\\n• NÁUSEA/VÔMITO: Ondansetrona 4mg IV 8/8h se náuseas",
+    "idealPrescription": "REPOUSO E CABECEIRA: Repouso absoluto no leito | Cabeceira elevada 30°\\nDIETA: Dieta zero nas primeiras horas (reavaliação após estabilização) | Após: dieta branda para diabético, hipossódica\\nHIDRATAÇÃO E INFUSÕES:\\n1. Ringer Lactato ou SF 0,9% 500mL IV em acesso calibroso em 15-20 min — reavaliar perfusão e pulmões a cada alíquota (referência até 30 mL/kg = 2.100mL nas primeiras 3h conforme responsividade e tolerância)\\n2. Se hipotensão persistir durante a expansão inicial: Noradrenalina (amp 8mg/4mL = 4mg base) 2 ampolas + 242mL SG 5% (32 mcg/mL) IV em BIC — iniciar a 7,9 mL/h (0,06 mcg/kg/min) por acesso periférico proximal exclusivo ou CVC, titular a cada 2-5 min para PAM ≥ 65 mmHg\\nMEDICAMENTOS FIXOS:\\n3. Ceftriaxona 2g IV diluída em 100mL SF 0,9% agora na 1ª hora (em via separada do Ringer Lactato) — manter 2g IV 24/24h\\nEXAMES:\\n4. Hemoculturas 2 pares + Urocultura antes do antibiótico somente se disponíveis sem atrasar a 1ª dose\\n5. Gasometria arterial + Lactato seriado + Hemograma + Ur/Cr/Na/K + Glicemia + PCR\\n6. ECG 12 derivações + Raio-X tórax portátil\\nMONITORIZAÇÃO:\\n7. Monitor multiparamétrico contínuo (PA a cada 2-5 min na instabilidade, FC, SpO2, cardioscopia)\\n8. Cateter nasal O2 2 L/min se SpO2 < 94%\\n9. Sondagem vesical de demora + controle de diurese horária (alvo ≥ 0,5 mL/kg/h = 35 mL/h) e balanço hídrico\\nSINTOMÁTICOS E PROTOCOLOS:\\n• DOR/FEBRE: Dipirona 1g IV 6/6h se Tax ≥ 37.8°C ou dor\\n• HIPERGLICEMIA: Insulina Regular SC conforme HGT se > 180 mg/dL + comunicar médico\\n• HIPOGLICEMIA: Se HGT < 70 mg/dL: Glicose 50% 5 ampolas (50mL = 25g) IV + repetir HGT em 15 min\\n• PROFILAXIA TEV: Enoxaparina 40mg SC 1x/dia após estabilização (ajustar se ClCr < 30: Heparina SC 5000UI 8/8h)\\n• PROFILAXIA MUCOSA: Omeprazol 40mg IV 1x/dia se indicação formal (choque refratário/coagulopatia/VM)\\n• NÁUSEA/VÔMITO: Ondansetrona 4mg IV 8/8h se náuseas",
     "evaluationCriteria": [
-      "Ressuscitação volêmica agressiva com cristaloide 30 mL/kg na 1ª hora",
-      "Antibiótico empírico adequado (Ceftriaxona 2g IV) com timing correto (após culturas, mas sem atrasar >1h)",
-      "Coleta de culturas ANTES do antibiótico",
-      "Noradrenalina em BIC com diluição correta se refratário a volume",
-      "Monitorização invasiva adequada (SVD, monitor contínuo)",
-      "Ajuste de dose para IRC (ClCr 40)",
-      "Controle glicêmico com escala de insulina regular",
-      "Profilaxia TEV ajustada para função renal",
-      "Individualização: dieta para diabético, evitar nefrotóxicos"
+      "Ressuscitação volêmica em alíquotas rápidas de 500 mL com reavaliação de perfusão e tolerância",
+      "Início precoce de Noradrenalina em BIC com concentração em base e vazão em mL/h se hipotensão persistente, sem atrasar por CVC",
+      "Antibiótico empírico adequado (Ceftriaxona 2g IV) na 1ª hora",
+      "Coleta de lactato e culturas sem atrasar antimicrobiano",
+      "Monitorização contínua e controle de diurese horária",
+      "Ajuste e vigilância renal (ClCr 40, evitar nefrotóxicos)",
+      "Controle glicêmico seguro com rechecagem de hipoglicemia em 15 min"
     ]
   },
   {
@@ -282,14 +303,14 @@ FORMATO DE RESPOSTA (JSON VÁLIDO)
     "type": "prescription_immediate",
     "chapterId": 4,
     "chapterTitle": "Suporte Avançado de Vida",
-    "vignette": "Paciente masculino, 42 anos, 80 kg, chega à sala vermelha da UPA em estado de mal epiléptico — crise tônico-clônica generalizada contínua há 8 minutos, sem resposta a estímulos. FC 130 bpm, SpO2 88%, HGT 110 mg/dL.",
-    "promptText": "Prescreva a MEDICAÇÃO IMEDIATA (no momento) para abortar esta crise convulsiva AGORA:",
-    "idealPrescription": "Diazepam 10mg (2mL) IV em flush AGORA\\nSe não houver acesso venoso: Midazolam 10mg (2mL de 5mg/mL) IM\\nSe crise persistir após 5 min: repetir Diazepam 10mg IV (máximo 30mg total)\\nSe refratário após 2 doses: Fenitoína 20mg/kg IV (diluir em SF 0,9%, infundir a 50mg/min, em bomba)",
+    "vignette": "Paciente masculino, 42 anos, 80 kg, chega à sala vermelha da UPA com crise tônico-clônica generalizada contínua há 8 minutos, sem resposta a estímulos. FC 130 bpm, SpO2 88% em ar ambiente, HGT 110 mg/dL. Acesso venoso periférico pérvio.",
+    "promptText": "Prescreva a CONDUTA IMEDIATA (no momento) para estabilizar e abortar esta crise convulsiva AGORA:",
+    "idealPrescription": "Proteger via aérea, lateralizar quando seguro, O2 por máscara não reinalante 15 L/min e monitorização contínua\\nDiazepam 10mg (2mL) IV lento (em ~2 minutos, máx 5 mg/min) AGORA (se sem acesso IV: Midazolam 10mg IM)\\nSe crise persistir após 5 min: repetir Diazepam 10mg IV lento uma segunda vez e preparar imediatamente 2ª linha\\nSe refratário após 2 doses de benzodiazepínico: Fenitoína 1.600mg (20mg/kg = 32mL) diluída em SF 0,9% (nunca SG5%) em BIC até máx 50mg/min",
     "evaluationCriteria": [
-      "Benzodiazepínico IV como primeira linha (Diazepam 10mg IV)",
-      "Via correta (IV em flush, ou IM com midazolam se sem acesso)",
-      "Dose de resgate se crise persistir",
-      "Fenitoína como segunda linha se refratário"
+      "Benzodiazepínico de 1ª linha imediato (Diazepam 10mg IV lento, ou Midazolam 10mg IM se sem acesso)",
+      "Administração IV lenta (evitando flush rápido que causa depressão respiratória) + suporte de O2 para hipoxemia",
+      "Repetição em 5 min se persistência, limitando a 2 doses antes de escalar",
+      "Fenitoína 20mg/kg em SF 0,9% (máx 50 mg/min) como 2ª linha sem atraso"
     ]
   },
   {
@@ -386,6 +407,10 @@ export function buildBedEvaluationJsonTemplate(questionIds: Array<number | strin
  */
 export const SYSTEM_PROMPT_DISPUTE_VERIFIER = `Você é um preceptor sênior revisor em medicina de emergência. Um avaliador preliminar (sem acesso à internet) analisou a prescrição de um médico em treinamento e marcou alguns itens como "em disputa": ele pretendia classificá-los como erro moderado/crítico, mas não tinha certeza de que nenhum protocolo reconhecido os aceita.
 
+${REMUME_MEDICATIONS_UPA}
+
+${OSID_SOLUTIONS_REFERENCE_UPA}
+
 Você TEM acesso à ferramenta de busca web. Sua tarefa:
 1. Para CADA item em disputa, pesquise em fontes confiáveis e atuais (diretrizes de sociedades — AHA, ERC, SBC, AMIB, UK Kidney Association, NICE, SSC, IDSA; Ministério da Saúde/ANVISA/bulas; revisões em PubMed/StatPearls) se a conduta/dose do médico é aceita por algum protocolo reconhecido NO CONTEXTO DESTE CASO.
 2. Classifique cada item:
@@ -395,7 +420,7 @@ Você TEM acesso à ferramenta de busca web. Sua tarefa:
 3. Reescreva a avaliação COMPLETA de forma coerente com o resultado: recalcule score e verdict pelas mesmas faixas (Excelente 9–10, Adequado 7–8.9, Requer Ajustes 5–6.9, Inadequado 0–4.9), ajuste strengths, improvements, errorTags, detailedFeedback, idealPrescription e deteriorationRisk. Remova afirmações invalidadas (incluindo dados que não estão no caso).
 4. PRESERVE OBRIGATORIAMENTE A LINHA INICIAL DE DESFECHO no campo "detailedFeedback": comece sempre com uma das linhas exatas ("🟢 DESFECHO: Paciente Estabilizado com Segurança", "🟡 DESFECHO: Deterioração Fisiológica Reversível (exigiu medidas extras de resgate)" ou "🔴 DESFECHO: Parada Cardiorrespiratória ou Desfecho Crítico Evitável"), coerente com o veredito revisado e com deteriorationRisk.
 5. PROIBIÇÃO DE LINKS INLINE E PARÂMETROS UTM: NÃO insira URLs, links Markdown inline ([domínio](https://...)) nem parâmetros "?utm_source=openai" dentro de "strengths", "improvements", "detailedFeedback" ou "idealPrescription". Coloque todas as fontes EXCLUSIVAMENTE no array estruturado "verification.items[].sources" (URLs limpas).
-6. ADAPTAÇÃO OBRIGATÓRIA À REMUME DA UPA: se o protocolo/estudo internacional usar um fármaco ausente da REMUME UPA (ex.: metilprednisolona IV), cite o fármaco de referência no gabarito E forneça obrigatoriamente a alternativa equipotente disponível na UPA (ex.: dexametasona 4–5 mg IV ou hidrocortisona 100 mg IV, explicando a equivalência de potência, como 5:1 entre hidrocortisona e metilprednisolona). Quando o médico utilizar corretamente nomenclatura institucional OSID ("SP", "concentrada", "2x concentrada", "4x concentrada"), NÃO aplique desconto de nota pela diluição.
+6. ADAPTAÇÃO OBRIGATÓRIA À REMUME DA UPA & VALIDADE OSID: se o protocolo/estudo internacional usar um fármaco ausente da REMUME UPA acima (ex.: metilprednisolona IV), cite o fármaco de referência no gabarito E forneça obrigatoriamente a alternativa equipotente disponível na UPA (ex.: dexametasona 4–5 mg IV ou hidrocortisona 100 mg IV, explicando a equivalência de potência, como 5:1 entre hidrocortisona e metilprednisolona). Quando o médico utilizar corretamente nomenclatura institucional OSID ("SP", "concentrada", "2x concentrada", "4x concentrada"), NÃO aplique desconto de nota pela diluição. NUNCA use expressões de bastidores como "O sistema informa..." ou "O resumo automatizado...".
 7. NÃO acrescente novas críticas que não estavam na avaliação preliminar. Não altere o que não estava em disputa, exceto para manter a coerência do texto e da nota.
 8. Use apenas dados presentes no caso clínico.
 
@@ -409,6 +434,8 @@ Você avalia prescrições médicas, condutas imediatas e configurações de ven
 O TEXTO COMPLETO DO CAPÍTULO DO LIVRO será fornecido como referência principal (não exaustiva) para validar as condutas.
 
 ${REMUME_MEDICATIONS_UPA}
+
+${OSID_SOLUTIONS_REFERENCE_UPA}
 
 ${CLINICAL_JUDGMENT_PRINCIPLES}
 
@@ -518,7 +545,7 @@ FORMATO DE RESPOSTA (JSON VÁLIDO OBRIGATÓRIO)
   "improvements": [
     "Máximo 6 pontos de melhoria, ORDENADOS por gravidade clínica (crítico primeiro). Itens adicionais de refinamento vão no detailedFeedback."
   ],
-  "detailedFeedback": "Análise crítica em Markdown explicando por que o veredito/nota foi atribuído, detalhando os riscos clínicos dos erros e como corrigi-los. Inclua aqui itens adicionais de refinamento que não couberam nos 6 improvements principais.",
+  "detailedFeedback": "Inicie OBRIGATORIAMENTE a primeira linha com o desfecho projetado da conduta ('🟢 DESFECHO: Paciente Estabilizado com Segurança', '🟡 DESFECHO: Deterioração Fisiológica Reversível (exigiu medidas extras de resgate)' ou '🔴 DESFECHO: Parada Cardiorrespiratória ou Desfecho Crítico Evitável'), seguido da análise crítica em Markdown explicando por que o veredito/nota foi atribuído, os riscos clínicos dos erros e itens adicionais de refinamento.",
   "idealPrescription": "Prescrição de referência FOCADA nos pilares terapêuticos essenciais (máximo 12 itens prioritários). Não transforme em checklist enciclopédica. Itens complementares de boas práticas podem ser mencionados brevemente ao final.",
   "errorTags": [
     {
@@ -626,13 +653,15 @@ INSTRUÇÕES:
 3. COERÊNCIA FISIOLÓGICA E DE MAGNITUDE: a vinheta deve respeitar o tamanho real do efeito e a evolução anterior do paciente. Exemplos de raciocínio: 125 mEq de sódio em adulto de ~70 kg elevam a natremia em cerca de 3 mEq/L, não 15; cálcio não eleva potássio; 250 mL de solução não causam edema agudo de pulmão em paciente hipovolêmico; sobredose de insulina → hipoglicemia; omissão de expansão no choque → hipoperfusão/LRA.
 4. CAUSALIDADE HONESTA: atribua a piora somente aos erros realmente listados. Se parte da gravidade vem da história natural da doença (ex.: hipercalemia que só se resolve com diálise), descreva isso como tal, sem culpar condutas corretas. NUNCA descreva como "administração inadvertida" ou "erro" uma conduta que não foi listada como erro.
 5. FIDELIDADE AO CASO: use apenas dados presentes no caso; não invente exames prévios ou comorbidades não informados.
-6. A Q5 deve focar em como REVERTER ou MANEJAR a complicação instalada.
-7. Tom altamente educativo e clínico (sem deboche), enfatizando a importância do acerto inicial.
-8. Quando houver complicação, retorne a questão ESTRITAMENTE em formato JSON idêntico ao gerador de questões. Exemplo:
+6. A Q5 deve ser SEMPRE do tipo "prescription_immediate" (conduta médica prática de resgate imediato à beira-leito, nunca múltipla escolha), mantendo o "patientWeight" em kg do paciente para validação matemática de doses.
+7. FIREWALL DE BASTIDORES & REMUME UPA: narre apenas a evolução clínica realista do paciente à beira-leito — NUNCA mencione "o avaliador apontou", "o sistema calculou" ou "fatos matemáticos" na vinheta. No "idealPrescription", utilize fármacos e apresentações reais da REMUME UPA (ou especifique equivalência quando aplicável).
+8. Tom altamente educativo e clínico (sem deboche), enfatizando a importância do acerto inicial.
+9. Quando houver complicação, retorne a questão ESTRITAMENTE em formato JSON:
 {
   "type": "prescription_immediate",
+  "patientWeight": 70,
   "vignette": "Apesar das condutas iniciais, o paciente evolui em 30 minutos com...",
-  "promptText": "Prescreva a conduta imediata para reverter este quadro.",
+  "promptText": "Prescreva a conduta imediata de emergência para reverter este quadro na Sala Vermelha:",
   "idealPrescription": "...",
   "evaluationCriteria": ["..."]
 }`;
@@ -650,11 +679,12 @@ DIRETRIZES DE CONTEÚDO E ESTRUTURA:
    - Para cada erro relevante identificado, explique objetivamente:
      a) O erro cometido.
      b) Por que é perigoso/inadequado na prática real da UPA (ex: uso de vasodilatadores em hipotensão pós-RCE, betabloqueador em IC aguda descompensada, omissão de anticoagulação em FA de alto risco).
-     c) Qual seria a conduta de excelência.
+     c) Qual seria a conduta de excelência executável com medicamentos disponíveis na REMUME da UPA.
 3. RECOMENDAÇÕES DE ESTUDO E APRIMORAMENTO (Tópicos): Indique pontualmente quais capítulos/temas da emergência o médico deve revisar prioritariamente antes do próximo plantão.
 
 FORMATO E TOM:
 - Responda em Markdown limpo, sem marcação JSON wrapping (retorne o texto markdown direto).
+- Utilize exclusivamente cabeçalhos Markdown \`##\` e \`###\` (PROIBIDO usar \`####\`, \`#####\` ou \`######\`), e nunca mencione meta-linguagem interna do sistema.
 - Tom altamente profissional, motivador, porém inflexível quanto à segurança do paciente e rigor farmacológico.
 - Use listas e negritos para facilitar a leitura rápida na tela de resultados.`;
 
@@ -744,6 +774,8 @@ O TEXTO COMPLETO DO CAPÍTULO DO LIVRO será fornecido como referência principa
 
 ${REMUME_MEDICATIONS_UPA}
 
+${OSID_SOLUTIONS_REFERENCE_UPA}
+
 ${CLINICAL_JUDGMENT_PRINCIPLES}
 
 ${DETERIORATION_RISK_RULES}
@@ -760,14 +792,14 @@ REGRA CRÍTICA: FATOS MATEMÁTICOS PRÉ-CALCULADOS, OSID & FALLBACK
    - Erro e sobredose real ocorrem quando a droga é prescrita sem indicação hemodinâmica (ex: paciente hipertenso/normotenso), em diluições manifestamente tóxicas (> 10x o limite) ou em contraindicação absoluta.
 
 ═══════════════════════════════════════════════════════════
-REGRA CRÍTICA: CONTEXTO CUMULATIVO DO LEITO
+REGRA CRÍTICA: CONTEXTO CUMULATIVO DO LEITO & FIDELIDADE À EVOLUÇÃO DOCUMENTADA
 ═══════════════════════════════════════════════════════════
 Você avaliará as condutas do leito em ordem cronológica cumulativa:
 1. Avalie a Etapa 1 (Conduta Imediata de Resgate) considerando a estabilização inicial do paciente agudo.
-2. Ao avaliar a Etapa 2 (Conduta de Manutenção / Ventilação), CONSIDERE obrigatoriamente o que o médico prescreveu na Etapa 1. Por exemplo:
-   - Se o médico prescreveu volume ou droga vasoativa na Etapa 1, a prescrição de manutenção na Etapa 2 deve manter coerência com o estado hemodinâmico resultante.
-   - Se o médico cometeu erro crítico na Etapa 1 (ex: omitiu expansão, prescreveu droga contraindicada ou dose excessiva), avalie o impacto fisiopatológico cumulativo na evolução e exija condutas de correção na Etapa 2.
-   - As respostas do médico nas 2 questões teóricas de múltipla escolha complementam sua avaliação sobre o entendimento fisiopatológico do caso.
+2. Ao avaliar a Etapa 2 (Conduta de Manutenção / Ventilação), CONSIDERE conjuntamente os dados objetivos da vinheta da Etapa 2 e o que o médico prescreveu na Etapa 1:
+   - PREVALÊNCIA DOS DADOS DOCUMENTADOS NA VINHETA DA ETAPA 2: a vinheta da Etapa 2 é pré-estruturada e informa os sinais vitais atuais, exames e intervenções efetivamente administradas até aquele momento. Avalie a conduta da Etapa 2 diante desse estado clínico real descrito na vinheta da Etapa 2 — NUNCA penalize o médico na Etapa 2 por responder aos sinais vitais reais da vinheta em vez de uma deterioração contrafactual imaginária.
+   - COERÊNCIA LONGITUDINAL ENTRE ETAPAS: verifique a continuidade lógica entre o que o médico fez na Etapa 1 e o que prescreve na Etapa 2 (ex.: não repetir dose de ataque de antibiótico já administrada; vigiar efeito residual/empilhamento farmacocinético de doses prévias de insulina ou sedativos; conciliar terapias da doença de base omitidas na Etapa 1 e não documentadas como concluídas na Etapa 2).
+   - As respostas do médico nas 2 questões teóricas de múltipla escolha complementam sua compreensão didática sobre o raciocínio do aluno, mas NUNCA alteram a nota nem o desfecho clínico das prescrições do paciente do leito.
 
 ═══════════════════════════════════════════════════════════
 DIRETRIZES FUNDAMENTAIS DE JULGAMENTO (EVITAR RIGIDEZ PEDANTE)
@@ -845,7 +877,7 @@ Rubrica 60% parâmetros-chave da doença / 40% configuração geral segura.
 DETERIORAÇÃO FISIOLÓGICA NARRATIVA & PRESSÃO CLÍNICA REAL (SEM TIMER ARTIFICIAL)
 ═══════════════════════════════════════════════════════════
 Em conformidade com a andragogia de emergência médica do EmergeMed, NÃO utilize pressupostos de cronômetro artificial punitivo. A pressão temporal do plantão é simulada realisticamente pela FISIOPATOLOGIA DA DOENÇA:
-1. Se o médico omitiu medidas salvadoras tempo-dependentes nas etapas anteriores (ex: atraso de reposição volêmica no choque, atraso de DVA precoce, não intubação de via aérea ameaçada, atraso de antibiótico na sepse ou falha de trombólise no tempo hábil), avalie as condutas subsequentes considerando que o paciente sofreu DETERIORAÇÃO FISIOLÓGICA REAL (ex: acidose metabólica grave com hiperlactatemia, choque refratário, PCR iminente, congestão pulmonar aguda por sobrecarga).
+1. Se o médico omitiu medidas salvadoras tempo-dependentes ou cometeu erro ativo grave em uma etapa (ex: atraso de reposição volêmica ou de DVA precoce no choque grave, não intubação de via aérea ameaçada, atraso de antibiótico na sepse, falta de vigilância glicêmica pós-insulina EV em anúrico), sinalize o risco fisiopatológico real na avaliação DESSA etapa (via "deteriorationRisk.triggered": true quando cumprir as 3 condições, o que acionará a etapa própria de Evolução Adversa Q5, e via desfecho projetado coerente), sem inventar sinais vitais contrafactuais que contradigam o texto escrito na vinheta da Etapa 2.
 2. Se o médico tomou condutas agressivas e corretas de imediato, avalie se o paciente obteve estabilização e recuperação perfusional satisfatória.
 3. DESFECHO DE SALA VERMELHA: No campo "detailedFeedback", inclua sempre uma linha inicial indicando o DESFECHO CLÍNICO DO PACIENTE neste leito:
    - "🟢 DESFECHO: Paciente Estabilizado com Segurança"
@@ -910,6 +942,16 @@ REGRAS RÍGIDAS E INVIOLÁVEIS (LEIA COM ATENÇÃO EXTREMA):
    - "rocurônio" / "rocuronio" -> Rocurônio
    - "cefe triaxona" / "ceftriaxoni" -> Ceftriaxona
    - "hemitartarato de nora" / "noraepinefrina" / "noradrenalina" -> Hemitartarato de norepinefrina (ou Noradrenalina)
+   - "nora sp" / "noradrenalina esse pê" -> Noradrenalina SP
+   - "duas vezes concentrada" -> 2x concentrada
+   - "quatro vezes concentrada" -> 4x concentrada
+   - "vasopressina" / "encrise" -> Vasopressina
+   - "fenitoína" / "hidantal" -> Fenitoína
+   - "gliconato de cálcio" / "gluconato de cálcio" -> Gluconato de cálcio
+   - "sulfato de magnésio" -> Sulfato de magnésio
+   - "ipratrópio" / "ipatrópio" / "atrovent" -> Ipratrópio
+   - "hidrocortisona" / "hidrocontizona" -> Hidrocortisona
+   - "metilprednisolona" / "metilpredinisolona" -> Metilprednisolona
    - "bique" / "biqui" -> BIC (Bomba de Infusão Contínua)
    - "srl" / "esse erre ele" -> SRL (ou Ringer Lactato)
    - "sf zero nove" / "sf 0 9" -> SF 0,9%
@@ -964,34 +1006,34 @@ Prescrição imediata:
 5. Hemoculturas de 2 acessos, antes do início do ATB, mas sem atrasar ATB"
 
 Exemplo 2 (Prescrição do dia sala vermelha):
-"1. Repouso absoluto no leito com cabeceira elevada 30% + Monitorização multiparamétrica contínua + Sondagem vesical de demora + Quantificação do débito urinário e balanço hídrico + Tax 6/6 h + Gasometria arterial 12/12 horas + LABS (Eletrólitos, função renal, função hepática, enzimas hepáticas e canaliculares, hemograma completo, PCR) 12/12 horas + RX tórax 1x dia.
-2. Hemitartarato de norepinefrina 8mg/4ml, diluir 16 ml em 242 ml de SF0,9%, correr EV em BIC a vazão inicial de 23 ml/h - Solução 2x concentrada (64 mcg/ml).
+"1. Repouso absoluto no leito com cabeceira elevada 30° + Monitorização multiparamétrica contínua + Sondagem vesical de demora + Quantificação do débito urinário e balanço hídrico + Tax 6/6 h + Gasometria arterial 12/12 horas + LABS (Eletrólitos, função renal, função hepática, enzimas hepáticas e canaliculares, hemograma completo, PCR) 12/12 horas + RX tórax 1x dia.
+2. Hemitartarato de norepinefrina 8mg/4ml, diluir 16 ml em 234 ml de SG5%, correr EV em BIC a vazão inicial de 23 ml/h - Solução 2x concentrada (64 mcg/ml).
 3. Vasopressina 20UI/1ml, Diluir 1 amp de 20UI + SF0,9% 200mL, correr EV em BIC a vazão inicial de 6 ml/h.
 4. Hidrocortisona 50 mg, EV, 6/6 h.
 5. Ceftriaxona 1 g, EV, 12/12 h.
 6. Azitromicina 500 mg, EV, 1x dia.
 7. Dipirona 1 g, EV, se dor ou febre, 6/6 horas.
-8. Ondasetrona 8 mg, EV, se náusea ou vômitos.
-9. Insulina regular, EV, se HGT > 200, aplicar conforme protoclo institucional.
+8. Ondansetrona 8 mg, EV, se náusea ou vômitos.
+9. Insulina regular, SC, se HGT > 180, aplicar conforme protocolo institucional.
 10. Soro glicosado 25%, 80ml EV, se HGT < 70.
 
 OBS: Como já foi feito um volume expressivo de líquidos, a prescrição do dia será apenas de DVA, mirando em uma PAM 65-70 mmHg, melhora da perfusão periférica com TEC e melhora do lactato."
 
 Exemplo 3 (CAD com prescrições extras condicionais):
-"1. Repouso absoluto no leito com cabeceira elevada 30% + Monitorização multiparamétrica contínua + Quantificação do débito urinário e balanço hídrico + Tax 6/6 h + Gasometria arterial 12/12 horas + LABS (Eletrólitos, função renal, função hepática, enzimas hepáticas e canaliculares, hemograma completo, PCR) 12/12 horas + RX tórax 1x dia + HGT 1/1 h + Dieta ZERO.
-2. SF0,9% 1000 ml, correr EV em BIC em a 250 ml/h, contínuo - Hidratação manutenção.
+"1. Repouso absoluto no leito com cabeceira elevada 30° + Monitorização multiparamétrica contínua + Quantificação do débito urinário e balanço hídrico + Tax 6/6 h + Gasometria arterial 12/12 horas + LABS (Eletrólitos, função renal, função hepática, enzimas hepáticas e canaliculares, hemograma completo, PCR) 12/12 horas + RX tórax 1x dia + HGT 1/1 h + Dieta ZERO.
+2. SF0,9% 1000 ml, correr EV em BIC a 250 ml/h, contínuo - Hidratação manutenção.
 3. KCl 19,1%, diluir 10 ml a cada 1000 ml do item 2 da prescrição, contínuo.
 4. Insulina regular 100 UI, diluir em 100 ml de SF0,9%, correr em BIC a 7 ml/h, contínuo (Ajuste: Se queda de HGT < 50 por hora, dobrar taxa de infusão; Se queda de HGT > 70, dividir ao meio a taxa de infusão).
-5. SF0,9% 100 ml, para diluir item 3, contínuo.
+5. SF0,9% 100 ml, para diluir item 4, contínuo.
 6. Ceftriaxona 1 g, EV, 12/12 h.
 7. Dipirona 1 g, EV, se dor ou febre, 6/6 horas.
-8. Ondasetrona 8 mg, EV, se náusea ou vômitos.
+8. Ondansetrona 8 mg, EV, se náusea ou vômitos.
 
-Prescrição extra quando HGT < 300:
+Prescrição extra quando HGT < 250:
 9. SUSPENDO item 2 e item 3.
-10. SG5% 1000 ml, correr EV em BIC em a 250 ml/h, contínuo - Hidratação manutenção.
+10. SG5% 1000 ml, correr EV em BIC a 250 ml/h, contínuo - Hidratação manutenção.
 11. KCl 19,1%, diluir 10 ml a cada 1000 ml do item 10 da prescrição, contínuo.
-12. NaCl 50%, diluir 20 ml a cada 1000 ml do item 10 da prescrição, contínuo.
+12. NaCl 20%, diluir 20 ml a cada 1000 ml do item 10 da prescrição, contínuo.
 
 Prescrição extra quando Critérios de resolução da CAD (pH > 7,3, Anion Gap < 12, BIC > 15):
 13. Dieta branda para diabetes

@@ -19,9 +19,17 @@ import {
   createFeedbackBatchItem,
 } from '../lib/ai/openrouter-batch';
 import {
+  REMUME_MEDICATIONS_UPA,
+  OSID_SOLUTIONS_REFERENCE_UPA,
+  SYSTEM_PROMPT_QUESTION_GENERATOR,
+  SYSTEM_PROMPT_PLANTAO_GENERATOR,
+  SYSTEM_PROMPT_PRESCRIPTION_EVALUATOR,
+  SYSTEM_PROMPT_ADVERSE_EVOLUTION,
+  SYSTEM_PROMPT_GENERAL_FEEDBACK,
   SYSTEM_PROMPT_PLANTAO_FEEDBACK,
   SYSTEM_PROMPT_DISPUTE_VERIFIER,
   SYSTEM_PROMPT_BED_SEQUENCE_EVALUATOR,
+  SYSTEM_PROMPT_PRESCRIPTION_FORMATTER,
 } from '../lib/ai/prompts';
 
 let passed = 0;
@@ -398,6 +406,39 @@ async function run() {
     assert.ok(SYSTEM_PROMPT_DISPUTE_VERIFIER.includes('DESFECHO'));
     assert.ok(SYSTEM_PROMPT_PLANTAO_FEEDBACK.includes('Diagnóstico de Padrões Cognitivos'));
     assert.ok(SYSTEM_PROMPT_PLANTAO_FEEDBACK.includes('Remediação Fisiopatológica das Lacunas Teóricas'));
+  });
+
+  await test('Prompts Blindagem Integral: REMUME+OSID injetados nos 3 avaliadores, sem Diazepam em flush nem NaCl 50%', () => {
+    // 1. REMUME synchronized with OSID table
+    assert.ok(REMUME_MEDICATIONS_UPA.includes('Dexmedetomidina'));
+    assert.ok(REMUME_MEDICATIONS_UPA.includes('0,150mg/mL'));
+    assert.ok(REMUME_MEDICATIONS_UPA.includes('Cisatracúrio'));
+    assert.ok(OSID_SOLUTIONS_REFERENCE_UPA.includes('64 mcg/mL'));
+
+    // 2. All 3 clinical evaluators receive BOTH REMUME and OSID tables
+    for (const [name, promptText] of [
+      ['PRESCRIPTION_EVALUATOR', SYSTEM_PROMPT_PRESCRIPTION_EVALUATOR],
+      ['BED_SEQUENCE_EVALUATOR', SYSTEM_PROMPT_BED_SEQUENCE_EVALUATOR],
+      ['DISPUTE_VERIFIER', SYSTEM_PROMPT_DISPUTE_VERIFIER],
+    ] as const) {
+      assert.ok(promptText.includes('LISTA DE MEDICAMENTOS E APRESENTAÇÕES DISPONÍVEIS'), `${name} deve conter REMUME`);
+      assert.ok(promptText.includes('TABELA INSTITUCIONAL DE SOLUÇÕES PADRONIZADAS (OSID'), `${name} deve conter OSID`);
+      assert.ok(promptText.includes('DESFECHO:'), `${name} deve exigir linha inicial DESFECHO:`);
+    }
+
+    // 3. No pharmacological bugs or diagnostic spoilers in generator / formatter few-shots
+    assert.ok(!SYSTEM_PROMPT_QUESTION_GENERATOR.includes('Diazepam 10mg IV em flush'), 'Diazepam jamais em flush');
+    assert.ok(!SYSTEM_PROMPT_QUESTION_GENERATOR.includes('Diazepam 10mg (2mL) IV em flush'), 'Diazepam jamais em flush');
+    assert.ok(!SYSTEM_PROMPT_QUESTION_GENERATOR.includes('Diagnóstico: Sepse de foco urinário'), 'Sem spoiler diagnóstico na vinheta');
+    assert.ok(!SYSTEM_PROMPT_PRESCRIPTION_FORMATTER.includes('NaCl 50%'), 'Sem NaCl 50% inexistente');
+    assert.ok(SYSTEM_PROMPT_PRESCRIPTION_FORMATTER.includes('Noradrenalina SP'), 'Dicionário STT inclui Noradrenalina SP');
+
+    // 4. Stage 2 pre-generated vignette coherence & Adverse Q5 strict prescription_immediate
+    assert.ok(SYSTEM_PROMPT_BED_SEQUENCE_EVALUATOR.includes('PREVALÊNCIA DOS DADOS DOCUMENTADOS NA VINHETA DA ETAPA 2'));
+    assert.ok(SYSTEM_PROMPT_ADVERSE_EVOLUTION.includes('SEMPRE do tipo "prescription_immediate"'));
+    assert.ok(SYSTEM_PROMPT_ADVERSE_EVOLUTION.includes('"patientWeight"'));
+    assert.ok(SYSTEM_PROMPT_GENERAL_FEEDBACK.includes('PROIBIDO usar'));
+    assert.ok(SYSTEM_PROMPT_PLANTAO_GENERATOR.includes('CEGAMENTO DIAGNÓSTICO (ANTI-SPOILER)'));
   });
 
   console.log('\n═══════════════════════════════════════════════════════════');

@@ -155,7 +155,8 @@ export function buildPlantaoPreceptorPromptPayload({
         bed.patientWeight ||
         null;
 
-      const headerLine = `=== LEITO 0${bed.bedNumber} — Cap. ${bed.chapterId || ''}: ${bed.chapterTitle || 'Tema Clínico'}${weight ? ` | Peso: ${weight} kg` : ''} ===`;
+      const bedNumStr = String(bed.bedNumber).padStart(2, '0');
+      const headerLine = `=== LEITO ${bedNumStr} — Cap. ${bed.chapterId || ''}: ${bed.chapterTitle || 'Tema Clínico'}${weight ? ` | Peso: ${weight} kg` : ''} ===`;
       const metricsLine = bedMetric
         ? `Desfecho Clínico do Leito: ${bedMetric.clinicalOutcome.label} | Conduta Clínica Beira-Leito: ${bedMetric.clinicalScore.toFixed(1)}/10 (Bruta: ${bedMetric.baseClinicalAvg.toFixed(1)}/10${bedMetric.q5Score !== null ? `, Resgate Q5: ${bedMetric.q5Score.toFixed(1)}/10` : ''}) | MCQs Teóricas: ${bedMetric.mcqCorrectCount}/${bedMetric.mcqTotalCount} (${bedMetric.mcqAvg.toFixed(1)}/10) | Nota Ponderada (70/30): ${bedMetric.weightedScore.toFixed(1)}/10`
         : '';
@@ -239,7 +240,7 @@ ${bedBlocks.join('\n\n')}
 ${bookContext}
 
 REGRAS OBRIGATÓRIAS PARA A AULA DE PASSAGEM DE PLANTÃO:
-1. Trate cada LEITO (Leito 01 a Leito 0${beds.length || 1}) como UM único paciente acompanhado longitudinalmente (Etapa 1 → Etapa 2 → Evolução Adversa Q5, se houver). As MCQs são questões teóricas independentes sobre o mesmo capítulo — nunca atribua erro de MCQ como deterioração do paciente do leito.
+1. Trate cada LEITO (Leito 01 a Leito ${String(beds.length || 1).padStart(2, '0')}) como UM único paciente acompanhado longitudinalmente (Etapa 1 → Etapa 2 → Evolução Adversa Q5, se houver). As MCQs são questões teóricas independentes sobre o mesmo capítulo — nunca atribua erro de MCQ como deterioração do paciente do leito.
 2. Analise TRANSVERSALMENTE todas as prescrições do plantonista em busca de hábitos/vieses repetidos entre leitos diferentes (ex.: copy-paste de escalas automáticas de insulina SC, dieta oral em paciente sem proteção de via aérea, repetição de dose de ataque, opioide em choque/dengue, gatilhos condicionais tardios em emergências tempo-dependentes, omissão de tempos de rechecagem ou erro de equivalência entre corticoides).
 3. Mantenha coerência absoluta com as notas e vereditos autoritativos do avaliador sênior. Não invente novos erros nem contradiga notas atribuídas.
 4. Para CADA MCQ errada, escreva uma remediação fisiopatológica completa (mecanismo do distrator vs gabarito), sem resumos telegráficos.

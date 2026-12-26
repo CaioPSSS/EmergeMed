@@ -15,6 +15,7 @@ import {
   buildBedEvaluationJsonTemplate,
 } from './prompts';
 import { AI_TASK_PROFILES, getModelCascade } from './model-router';
+import { parsePrescriptionDrugs, formatDrugFactsForPrompt } from './drug-math-validator';
 import type { AdverseErrorContext } from './adverse-trigger';
 
 export interface CustomChapterAnalysisResult {
@@ -697,6 +698,7 @@ export async function verifyDisputedEvaluationWithSearch({
   caseContext,
   userPrescription,
   chapterText,
+  mathFactsText,
   evaluation,
 }: {
   apiKey?: string;
@@ -705,6 +707,7 @@ export async function verifyDisputedEvaluationWithSearch({
   caseContext: string;
   userPrescription: string;
   chapterText?: string;
+  mathFactsText?: string;
   evaluation: PrescriptionEvaluation;
 }): Promise<PrescriptionEvaluation> {
   if (!hasDisputedItems(evaluation)) return evaluation;
@@ -717,7 +720,7 @@ export async function verifyDisputedEvaluationWithSearch({
   const userPrompt = `CASO CLÍNICO (contexto completo):
 ${caseContext}
 
-CONDUTA / PRESCRIÇÃO DO MÉDICO AVALIADA:
+${mathFactsText ? `${mathFactsText}\n` : ''}CONDUTA / PRESCRIÇÃO DO MÉDICO AVALIADA:
 ${userPrescription}
 
 AVALIAÇÃO PRELIMINAR (JSON):
@@ -791,6 +794,8 @@ export async function verifyDisputedBedEvaluations({
   fallbackModel,
   evaluations,
   prescriptions,
+  priorStageHistory = [],
+  mathFactsText,
   chapterText,
   maxVerifications = MAX_DISPUTE_VERIFICATIONS_PER_RUN,
 }: {
@@ -804,7 +809,17 @@ export async function verifyDisputedBedEvaluations({
     vignette: string;
     userPrescription?: string;
     ventilatorData?: Record<string, string>;
+    stageLabel?: string;
   }>;
+  priorStageHistory?: Array<{
+    id: number;
+    stageLabel: string;
+    vignette: string;
+    userPrescription: string;
+    score?: number;
+    verdict?: string;
+  }>;
+  mathFactsText?: string;
   chapterText?: string;
   maxVerifications?: number;
 }): Promise<Record<number, PrescriptionEvaluation>> {
@@ -813,9 +828,24 @@ export async function verifyDisputedBedEvaluations({
       ? Object.entries(p.ventilatorData).map(([k, v]) => `${k}: ${v || '(não preenchido)'}`).join('; ')
       : p.userPrescription || '(sem resposta)';
 
-  const caseContext = prescriptions
-    .map((p, idx) => `ETAPA ${idx + 1} (questão ${p.id}):\n${p.vignette}\nConduta do médico: ${describe(p)}`)
-    .join('\n\n');
+  const priorContext =
+    priorStageHistory.length > 0
+      ? priorStageHistory
+          .map(
+            (h) =>
+              `${h.stageLabel} (questão ${h.id} — histórico já avaliado):\n${h.vignette}\nConduta anterior do médico: ${h.userPrescription}`
+          )
+          .join('\n\n') + '\n\n'
+      : '';
+
+  const caseContext =
+    priorContext +
+    prescriptions
+      .map(
+        (p, idx) =>
+          `${p.stageLabel || `ETAPA ${idx + 1}`} (questão ${p.id}):\n${p.vignette}\nConduta do médico: ${describe(p)}`
+      )
+      .join('\n\n');
 
   const targets = prescriptions.filter((p) => hasDisputedItems(evaluations[p.id])).slice(0, maxVerifications);
   if (targets.length === 0) return evaluations;
@@ -830,6 +860,7 @@ export async function verifyDisputedBedEvaluations({
         caseContext,
         userPrescription: describe(p),
         chapterText,
+        mathFactsText,
         evaluation: evaluations[p.id],
       });
     })
@@ -848,6 +879,7 @@ export async function evaluatePrescriptionWithAI({
   chapterText,
   questionType,
   ventilatorData,
+  patientWeight,
   verifyDisputes = true,
 }: {
   apiKey?: string;
@@ -860,12 +892,23 @@ export async function evaluatePrescriptionWithAI({
   chapterText?: string;
   questionType?: 'prescription_complete' | 'prescription_immediate' | 'ventilator';
   ventilatorData?: Record<string, string>;
+  patientWeight?: number;
   /** Quando true (padrão), itens em disputa são revisados com busca web antes de devolver a avaliação. */
   verifyDisputes?: boolean;
 }): Promise<PrescriptionEvaluation> {
   const openai = getOpenAIClient(apiKey);
 
   const cleanChapterText = fixMojibake(chapterText || '');
+
+  const weightMatch = vignette.match(/(\d{2,3})\s*kg\b/i);
+  const resolvedWeight =
+    (typeof patientWeight === 'number' && patientWeight > 0 ? patientWeight : null) ||
+    (weightMatch ? parseInt(weightMatch[1], 10) : 70);
+
+  const mathFactsText =
+    questionType !== 'ventilator' && userPrescription
+      ? formatDrugFactsForPrompt(parsePrescriptionDrugs(userPrescription, resolvedWeight))
+      : '';
 
   const typeLabel = questionType === 'ventilator'
     ? 'CONFIGURAÇÃO DE VENTILADOR MECÂNICO'
@@ -881,7 +924,7 @@ export async function evaluatePrescriptionWithAI({
 
 TIPO DE QUESTÃO: ${questionType || 'prescription_complete'}
 
-CASO CLÍNICO:
+${mathFactsText ? `${mathFactsText}\n` : ''}CASO CLÍNICO:
 ${vignette}
 
 ${questionType === 'ventilator' ? ventilatorSection : `PRESCRIÇÃO ESCRITA PELO MÉDICO:\n${userPrescription}\n`}
@@ -943,6 +986,7 @@ Retorne ESTRITAMENTE o JSON de avaliação conforme o formato exigido, sem markd
     caseContext: vignette,
     userPrescription: describedAnswer,
     chapterText,
+    mathFactsText,
     evaluation: preliminary,
   });
 }
@@ -1260,6 +1304,8 @@ ${buildBedEvaluationJsonTemplate(prescriptions.map((p) => p.id))}`;
     fallbackModel,
     evaluations: preliminary,
     prescriptions,
+    priorStageHistory,
+    mathFactsText,
     chapterText,
   });
 }
@@ -1309,7 +1355,7 @@ ${mathFactsText ? `${mathFactsText}\nATENÇÃO RIGOROSA: Os valores acima são f
 ERROS COM RISCO DE DETERIORAÇÃO IDENTIFICADOS PELO AVALIADOR:
 ${errorsSummary}
 
-Se o mecanismo for plausível, gere UMA única questão bônus (tipo "prescription_immediate" ou "multiple_choice") em que o paciente descompensa devido a esses erros e exige conduta de emergência salvadora. Caso contrário, retorne {"noAdverseEvolution": true, "reason": "..."}.
+Se o mecanismo for plausível, gere UMA única questão bônus obrigatoriamente do tipo "prescription_immediate" (conduta prática de resgate imediato à beira-leito, incluindo "patientWeight") em que o paciente descompensa devido a esses erros e exige conduta de emergência salvadora. Caso contrário, retorne {"noAdverseEvolution": true, "reason": "..."}.
 
 Retorne ESTRITAMENTE JSON. Sem markdown extra.`;
 

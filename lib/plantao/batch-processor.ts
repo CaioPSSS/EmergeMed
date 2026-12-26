@@ -396,6 +396,25 @@ export async function processPlantaoBatchCheck({
             if (evaluations[q.id]?.evaluation) preliminaryEvals[q.id] = evaluations[q.id].evaluation;
           });
 
+          const weightMatch = (bedPrescQs[0]?.vignette || '').match(/(\d{2,3})\s*kg\b/i);
+          const bedWeight =
+            bedPrescQs.find((q: any) => q.patientWeight)?.patientWeight ||
+            bed.patientWeight ||
+            (weightMatch ? parseInt(weightMatch[1], 10) : 70);
+
+          const disputeCalcs: any[] = [];
+          bedPrescQs.forEach((q: any, pIdx: number) => {
+            const ans = userAnswers[q.id];
+            if (q.type !== 'ventilator' && typeof ans === 'string' && ans.trim()) {
+              const calcs = parsePrescriptionDrugs(ans, bedWeight);
+              calcs.forEach((c) => {
+                c.stageContext = `ETAPA ${pIdx + 1} (Q${q.id})`;
+              });
+              disputeCalcs.push(...calcs);
+            }
+          });
+          const disputeMathFacts = formatDrugFactsForPrompt(disputeCalcs);
+
           const verified = await verifyDisputedBedEvaluations({
             apiKey,
             model: prescriptionModel,
@@ -411,6 +430,7 @@ export async function processPlantaoBatchCheck({
                 ventilatorData: ans && typeof ans === 'object' ? ans : undefined,
               };
             }),
+            mathFactsText: disputeMathFacts,
             chapterText: bedChapterText,
           });
 
